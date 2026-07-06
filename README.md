@@ -1,2 +1,3 @@
-# artificial-chemistry
+# Artificial Chemistry
 Artificial Chemistry 3D Simulations
+Work in progress...
