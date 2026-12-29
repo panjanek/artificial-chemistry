@@ -14,6 +14,7 @@ namespace ChemLab;
 /// <item><c>metrics.csv</c> overall numbers over time</item>
 /// <item><c>species.csv</c> the most common molecules over time</item>
 /// <item><c>snapshots/</c> complete states, always including the last one</item>
+/// <item><c>sheet.png</c>, <c>frames/</c>, <c>video.mp4</c> pictures, drawn by ChemLab.Render</item>
 /// </list>
 /// Everything except summary.json depends only on the recipe, so two runs of the same recipe give identical files.
 /// </summary>
@@ -24,7 +25,7 @@ public sealed class RunFolder
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public string Path { get; }
-    string File(string name) => System.IO.Path.Combine(Path, name);
+    public string File(string name) => System.IO.Path.Combine(Path, name);
     string SnapshotFolder => File("snapshots");
     RunFolder(string path) => Path = path;
 
@@ -36,9 +37,10 @@ public sealed class RunFolder
         {
             if (!replace) throw new RecipeException($"{path} already contains files; use --force to replace the run, or choose another folder with --out");
             if (!System.IO.File.Exists(folder.File("recipe.json"))) throw new RecipeException($"{path} does not look like a chemlab run, so it was not replaced");
-            foreach (var f in new[] { "summary.json", "metrics.csv", "species.csv" }) System.IO.File.Delete(folder.File(f));
+            foreach (var f in new[] { "summary.json", "metrics.csv", "species.csv", "sheet.png", "video.mp4" }) System.IO.File.Delete(folder.File(f));
             if (Directory.Exists(folder.SnapshotFolder))
                 foreach (var f in Directory.EnumerateFiles(folder.SnapshotFolder, "step_*.snap")) System.IO.File.Delete(f);
+            folder.ClearFrames();
         }
         Directory.CreateDirectory(folder.SnapshotFolder);
         System.IO.File.WriteAllText(folder.File("recipe.json"), recipe.ToJson());
@@ -48,30 +50,79 @@ public sealed class RunFolder
     public static (RunFolder folder, Recipe recipe) Open(string path, IEnumerable<string>? overrides = null)
     {
         var folder = new RunFolder(path);
+        if (!System.IO.File.Exists(folder.File("recipe.json"))) throw new RecipeException($"there is no chemlab run in {path}");
         return (folder, Recipe.Load(folder.File("recipe.json"), overrides));
+    }
+
+    /// <summary>Empties the folder for single pictures and returns its path. Other files in it are left alone.</summary>
+    public string ClearFrames()
+    {
+        if (Directory.Exists(File("frames")))
+            foreach (var f in Directory.EnumerateFiles(File("frames"), "step_*.png")) System.IO.File.Delete(f);
+        return File("frames");
     }
 
     /// <summary>Loads the state after the given step, or the latest one.</summary>
     public Engine LoadSnapshot(Recipe recipe, int threads = 0, long? step = null)
     {
-        var file = step is { } s ? SnapshotPath(s) : (Directory.Exists(SnapshotFolder) ? Directory.EnumerateFiles(SnapshotFolder, "step_*.snap") : []).Max(StringComparer.Ordinal);
-        if (file is null || !System.IO.File.Exists(file)) throw new RecipeException($"no snapshot found in {SnapshotFolder}");
-        using var stream = System.IO.File.OpenRead(file);
+        var steps = SnapshotSteps();
+        if (steps.Count == 0 || (step is { } s && !steps.Contains(s))) throw new RecipeException($"no snapshot found in {SnapshotFolder}");
+        using var stream = System.IO.File.OpenRead(SnapshotPath(step ?? steps[^1]));
         return Engine.Load(recipe, stream, threads);
+    }
+
+    /// <summary>The steps for which a snapshot exists, in ascending order.</summary>
+    public List<long> SnapshotSteps() => !Directory.Exists(SnapshotFolder) ? [] : Directory.EnumerateFiles(SnapshotFolder, "step_*.snap")
+        .Select(f => long.TryParse(System.IO.Path.GetFileNameWithoutExtension(f)["step_".Length..], out long s) ? s : -1).Where(s => s >= 0).Order().ToList();
+
+    /// <summary>
+    /// Shows the states of a finished run after each of the given steps (in ascending order). They are not stored but computed
+    /// again, from the start or from the snapshots, which is exact because a run depends only on its recipe.
+    /// </summary>
+    /// <param name="deviation">Called if a snapshot shows that the repeated run is not the same as the original one.</param>
+    public IEnumerable<Engine> Replay(Recipe recipe, IEnumerable<long> steps, int threads = 0, Action? deviation = null)
+    {
+        var snapshots = SnapshotSteps();
+        Engine? engine = null;
+        try
+        {
+            foreach (long step in steps)
+            {
+                long before = engine?.Step ?? -1, snapshot = snapshots.LastOrDefault(s => s <= step, -1);
+                if (snapshot > before)
+                {
+                    long? expected = null;
+                    if (engine is not null && snapshot == step) // no detour, so take the chance to compare
+                    {
+                        engine.Run(step - engine.Step);
+                        expected = engine.ReactionCount;
+                    }
+                    engine?.Dispose();
+                    engine = null;
+                    engine = LoadSnapshot(recipe, threads, snapshot);
+                    if (expected is { } count && count != engine.ReactionCount) deviation?.Invoke();
+                }
+                engine ??= new Engine(recipe, threads);
+                engine.Run(step - engine.Step);
+                yield return engine;
+            }
+        }
+        finally { engine?.Dispose(); }
     }
 
     string SnapshotPath(long step) => System.IO.Path.Combine(SnapshotFolder, $"step_{step:000000000000}.snap");
 
-    public Summary Start(Recipe recipe, int threads = 0, Action<Progress>? progress = null)
+    public Summary Start(Recipe recipe, int threads = 0, Action<Progress>? progress = null, Visits? visits = null)
     {
         using var engine = new Engine(recipe, threads);
         System.IO.File.WriteAllText(File("metrics.csv"), MetricsHeader + "\n");
         System.IO.File.WriteAllText(File("species.csv"), SpeciesHeader + "\n");
-        return Execute(engine, recipe.Steps, atStart: true, progress);
+        return Execute(engine, recipe.Steps, atStart: true, progress, visits);
     }
 
     /// <summary>Continues from the latest snapshot for the given number of steps. Later results in the files are dropped.</summary>
-    public Summary Resume(Recipe recipe, long moreSteps, int threads = 0, Action<Progress>? progress = null)
+    /// <param name="visits">Given the first and last step, says when to stop for a visit.</param>
+    public Summary Resume(Recipe recipe, long moreSteps, int threads = 0, Action<Progress>? progress = null, Func<long, long, Visits?>? visits = null)
     {
         using var engine = LoadSnapshot(recipe, threads);
         recipe.Steps = engine.Step + moreSteps;
@@ -82,10 +133,10 @@ public sealed class RunFolder
             var kept = lines.Take(1).Concat(lines.Skip(1).Where(l => long.TryParse(l.Split(',')[0], out long s) && s <= engine.Step));
             System.IO.File.WriteAllText(File(name), string.Concat(kept.Select(l => l + "\n")));
         }
-        return Execute(engine, recipe.Steps, atStart: false, progress);
+        return Execute(engine, recipe.Steps, atStart: false, progress, visits?.Invoke(engine.Step, recipe.Steps));
     }
 
-    Summary Execute(Engine engine, long lastStep, bool atStart, Action<Progress>? progress)
+    Summary Execute(Engine engine, long lastStep, bool atStart, Action<Progress>? progress, Visits? visits)
     {
         var output = engine.Recipe.Output;
         MoleculeAnalysis? analysis = null;
@@ -109,15 +160,18 @@ public sealed class RunFolder
             }
 
             if (atStart) Measure();
+            if (visits?.Steps.Contains(engine.Step) == true) visits.Visit(engine);
             while (engine.Step < lastStep)
             {
                 long next = Math.Min(lastStep, (engine.Step / output.MetricsEvery + 1) * output.MetricsEvery);
                 if (output.SnapshotEvery > 0) next = Math.Min(next, (engine.Step / output.SnapshotEvery + 1) * output.SnapshotEvery);
+                if (visits is not null) next = visits.Steps.Where(s => s > engine.Step && s < next).DefaultIfEmpty(next).Min();
                 double before = clock.Elapsed.TotalSeconds;
                 engine.Run(next - engine.Step);
                 computing += clock.Elapsed.TotalSeconds - before;
                 if (next % output.MetricsEvery == 0 || next == lastStep) Measure();
                 if (next == lastStep || (output.SnapshotEvery > 0 && next % output.SnapshotEvery == 0)) SaveSnapshot(engine);
+                if (visits?.Steps.Contains(next) == true) visits.Visit(engine);
             }
             if (firstStep == lastStep) SaveSnapshot(engine);
         }
@@ -155,6 +209,14 @@ public sealed class RunFolder
             a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), rules, warnings,
             engine.ThreadCount, Math.Round(seconds, 2), Math.Round(secondsPerStep * 1e6, 1));
     }
+}
+
+/// <summary>Moments of a run at which somebody else, such as the picture sheet, wants to look at it.</summary>
+public sealed record Visits(IReadOnlyList<long> Steps, Action<Engine> Visit)
+{
+    /// <summary>The given number of steps from first to last, evenly spaced.</summary>
+    public static List<long> Spread(long first, long last, int count) =>
+        count <= 1 || first >= last ? [last] : Enumerable.Range(0, count).Select(i => first + (long)Math.Round((last - first) * (i / (count - 1.0)))).Distinct().ToList();
 }
 
 public sealed record Progress(long Step, long LastStep, TimeSpan Elapsed, MoleculeAnalysis Analysis, Engine Engine);

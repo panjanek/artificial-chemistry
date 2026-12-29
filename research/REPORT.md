@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed; see section 12. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -160,15 +160,15 @@ Attraction, stiffness and number of bonds per element are physical settings in t
 
 ## 8. The new application
 
-The design as proposed. `run`, `resume`, `check` and `bench` exist now; the [README](../README.md) describes how to use them.
+The design as proposed. Everything except `sweep` and `events.bin` exists now; the [README](../README.md) describes how to use them.
 
 ```
 chemlab run recipe.json [--set kT=1.2] [--seed 7] [--out runs/x]    simulate
 chemlab resume runs/x --steps 1e6                                   continue from a snapshot
 chemlab sweep recipe.json --vary kT=0.8..1.4:4 --seeds 5            many runs in parallel + one summary table
 chemlab check recipe.json                                           validate and expand rules, list unreachable states
-chemlab render runs/x --camera follow:largest --size 1920x1080      images from snapshots, no re-simulation
-chemlab video runs/x                                                PNG -> MP4 through ffmpeg
+chemlab render runs/x --follow largest --size 1920x1080             single images, any moment of the run
+chemlab video runs/x                                                MP4 through ffmpeg
 chemlab bench                                                       speed test
 ```
 
@@ -192,7 +192,7 @@ chemlab bench                                                       speed test
 
 ### Improvements over the original idea
 
-- **Separate simulation from rendering.** Save snapshots, then try cameras and colours without repeating the run.
+- **Separate simulation from rendering.** Decide on cameras, colours and moments after the run. (As built, the run is recalculated for this; see section 12.)
 - **Keep matter flowing.** Every closed replicator run stopped when food ran out. Evolution needs decay, floods or a food supply as a standard recipe section.
 - **Always run controls.** Compare against the same recipe with one rule removed, over several seeds. That is how the predator result became trustworthy.
 - **Check claims geometrically.** The torn membranes looked fine in the picture; only a test showed the leak.
@@ -203,7 +203,7 @@ chemlab bench                                                       speed test
 | Step | Content | Done when |
 |---|---|---|
 | **1. Core** — done, see section 11 | New solution, rule parser + `check`, 2D/3D physics, `run`, metrics, species, snapshots, tests | Recipes 01–03 and 08 give the results above; the same seed gives an identical run |
-| **2. Pictures** | `render`, `video`, overview sheet, colouring by molecule or state, 3D depth cues | One command turns a run into an MP4 |
+| **2. Pictures** — done, see section 12 | `render`, `video`, overview sheet, colouring by molecule or state, 3D depth cues | One command turns a run into an MP4 |
 | **3. Exploration** | `sweep`, controls, growth test, family trees, three-atom rules and the other extensions | Replicators are detected automatically without naming them |
 | **4. Speed** — done with step 1 | Multi-threading, vectorised forces, final benchmark, decision on a GPU backend | Measured on an idle machine |
 | **5. Evolution** | Food supply, tunable mutation, letters with functions, predators and prey that coexist | A longer strand beats a shorter one because of what it does |
@@ -270,3 +270,25 @@ What helped most:
 - A thread pool that waits for finished work instead of for every thread. Before that, one paused thread could make a step 30 times slower.
 
 Using all 16 cores is often slower than using 12, so the program leaves some free. When starting several runs at once, use `--threads 1`.
+
+## 12. Step 2: pictures and videos
+
+`src/ChemLab.Render` draws the pictures without a graphics card or extra packages. `run` now also writes `sheet.png`, and `sheet`, `render` and `video` work on any finished run.
+
+![Four cells after 100,000 steps, coloured by molecule](media/step2-cells.png)
+
+**Pictures come from repeating the run, not from stored data.** This changes the original plan. Drawing only from snapshots would mean deciding before a run which moments will matter, or storing hundreds of states. A typical 2D run takes only seconds to repeat, and the repeat is exact. The commands start from the nearest snapshot and compare with every snapshot at which they stop. The price is time for large or 3D systems: the lipid recipe needs about half a minute per pass.
+
+**Time lapse or smooth motion.** Atoms move randomly, so a video can show the whole run or smooth motion, not both. Median distance an atom moves between two frames, in atom diameters:
+
+| Steps per frame | Free atom | Bonded, 2D recipes 07 and 10 | Bonded, 3D lipids | Length of a 400,000-step run at 30 fps |
+|---|---|---|---|---|
+| 40 | 0.8 | 0.5–0.6 | 0.5 | 5.6 min |
+| 160 | 2.1–2.3 | 1.0–1.1 | 0.8 | 83 s |
+| 667 | 4.2–4.6 | 1.6–2.7 | 1.4 | 20 s |
+
+By default a video shows the whole run in 30 seconds. Growth and large structures are easy to follow, but small molecules jump. `--every 40` with `--from` gives a smooth close-up. I also tried motion blur, averaging eight moments per frame. It turned molecules into smears and doubled the file size, so it was removed.
+
+**Speed** on the idle machine: 8 ms for a 1080 x 1080 frame of the cell recipe, 11 ms for a 1080 x 810 frame of the 3D lipids. A 30-second video of the cell recipe takes 18 seconds and is 40 MB; random motion compresses badly, and `--quality 28` makes it smaller.
+
+**Useful for analysis:** colouring by species separates the predators from their prey, and colouring by molecule lets you follow each membrane. Still, a picture is no proof. In recipe 10 with seed 1, the red membrane looks closed at step 36,364, but its bonds show that it has already torn (its largest loop has 5 atoms). The other three stay closed to the end, with loops of 117 to 127 atoms.

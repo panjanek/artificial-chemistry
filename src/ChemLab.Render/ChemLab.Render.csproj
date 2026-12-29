@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChemLab.Tests" />
+    <ProjectReference Include="../ChemLab.Core/ChemLab.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/ChemLab.Cli/ChemLab.Cli.csproj" />
     <Project Path="src/ChemLab.Core/ChemLab.Core.csproj" />
+    <Project Path="src/ChemLab.Render/ChemLab.Render.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ChemLab.Tests/ChemLab.Tests.csproj" />

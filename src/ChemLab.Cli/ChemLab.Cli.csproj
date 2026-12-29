@@ -5,5 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ChemLab.Core/ChemLab.Core.csproj" />
+    <ProjectReference Include="../ChemLab.Render/ChemLab.Render.csproj" />
   </ItemGroup>
 </Project>

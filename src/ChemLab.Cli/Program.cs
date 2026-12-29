@@ -7,6 +7,9 @@ const string Help = """
 
       chemlab run <recipe.json> [options]     simulate and save the results in a folder
       chemlab resume <run folder> [options]   continue a run from its latest snapshot
+      chemlab sheet <run folder> [options]    redraw the overview: several moments on one picture
+      chemlab render <run folder> [options]   save single pictures (PNG) in <run folder>/frames
+      chemlab video <run folder> [options]    make a video (MP4); needs ffmpeg
       chemlab check <recipe.json>             explain a recipe and report likely mistakes
       chemlab bench [options]                 measure the speed of this machine
 
@@ -16,11 +19,27 @@ const string Help = """
       --seed <n>           same as --set seed=<n>                                      run
       --steps <n>          run: total steps; resume: additional steps; 1e6 works too   run, resume
       --set <path>=<value> change a recipe entry, e.g. --set elements.A.count=500      run, resume, check, bench
-      --threads <n>        default: by system size; use 1 when starting several runs   run, resume
-      --quiet              only print the final summary                                run, resume
+      --threads <n>        default: by system size; use 1 when starting several runs   all except check, bench
+      --quiet              only print the final result                                 all except check, bench
       --atoms <n,n,...>    system sizes (default: 1500,10000,50000,200000)             bench
       --threads <n,n,...>  thread counts (default: 1, 4 and most)                   bench
       --seconds <s>        time per measurement (default: 1)                           bench
+
+    Options for pictures: sheet, render and video
+      --from <n>, --to <n> show only this part of the run (default: all of it)
+      --frames <n>         sheet, render: number of pictures (default: 12)
+      --every <n>          steps between pictures; in a video, 40 shows smooth motion
+      --color <what>       element (default), state, molecule or species
+      --follow <what>      keep 'largest' or the molecule with atom <n> in the middle
+      --zoom <x>           enlarge x times
+      --turn <degrees>     3D: turn the box by this angle (default: video 90, otherwise 0)
+      --unused <x>         size of unbonded, unchanged atoms: 0 hides them (default: 0.6)
+      --size <w>x<h>       render, video: in pixels (default: 1080 for the longer side)
+      --no-label           render, video: leave out the step number
+      --seconds <s>        video: length (default: 30)
+      --fps <n>            video: pictures per second (default: 30)
+      --quality <n>        video: lower is better and larger (default: 22)
+      --out <file>         video: default <run folder>/video.mp4
     """;
 
 try
@@ -30,6 +49,9 @@ try
     {
         case "run": Run(options); return 0;
         case "resume": Resume(options); return 0;
+        case "sheet": Pictures.Overview(options); return 0;
+        case "render": Pictures.Render(options); return 0;
+        case "video": Pictures.Video(options); return 0;
         case "check": return Check(options);
         case "bench": Bench.Run(options); return 0;
         case "" or "help" or "--help" or "-h": Console.WriteLine(Help); return 0;
@@ -51,7 +73,10 @@ static void Run(Options o)
     var recipe = Recipe.Load(o.Target("a recipe file"), changes);
     foreach (var w in new RecipeCheck(recipe).Warnings) Console.WriteLine("warning: " + w);
     var folder = RunFolder.Create(o.Text("out") ?? Path.Combine("runs", $"{recipe.Name}-s{recipe.Seed}"), recipe, o.Has("force"));
-    Print(folder, folder.Start(recipe, (int)o.Whole("threads", 0), o.Has("quiet") ? null : Reporter()));
+    var (visits, saveSheet) = Pictures.SheetFor(folder, recipe, 0, recipe.Steps);
+    var summary = folder.Start(recipe, (int)o.Whole("threads", 0), o.Has("quiet") ? null : Reporter(), visits);
+    saveSheet();
+    Print(folder, summary);
 }
 
 static void Resume(Options o)
@@ -60,7 +85,14 @@ static void Resume(Options o)
     long steps = o.Whole("steps", 0);
     if (steps <= 0) throw new RecipeException("resume needs --steps <additional steps>");
     var (folder, recipe) = RunFolder.Open(o.Target("a run folder"), o.All("set"));
-    Print(folder, folder.Resume(recipe, steps, (int)o.Whole("threads", 0), o.Has("quiet") ? null : Reporter()));
+    Action saveSheet = () => { };
+    var summary = folder.Resume(recipe, steps, (int)o.Whole("threads", 0), o.Has("quiet") ? null : Reporter(), (first, last) =>
+    {
+        (var visits, saveSheet) = Pictures.SheetFor(folder, recipe, first, last);
+        return visits;
+    });
+    saveSheet();
+    Print(folder, summary);
 }
 
 static int Check(Options o)
@@ -98,7 +130,7 @@ static void Print(RunFolder folder, Summary s)
 /// <summary>Command line: a command, at most one target, and --options.</summary>
 sealed class Options
 {
-    static readonly HashSet<string> Flags = ["force", "quiet"];
+    static readonly HashSet<string> Flags = ["force", "quiet", "no-label"];
     readonly List<(string name, string value)> options = [];
     readonly string? target;
     public string Command { get; }

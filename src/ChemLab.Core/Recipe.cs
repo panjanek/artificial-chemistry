@@ -123,6 +123,7 @@ public sealed class Recipe
         if (Environment.Flood is { } f) Require(f.Every >= 1 && f.Fraction is > 0 and <= 1, "environment.flood needs 'every' of at least 1 and a fraction above 0 and at most 1");
         Require(Output.MetricsEvery >= 1, "output.metricsEvery must be at least 1");
         Require(Output.SnapshotEvery >= 0, "output.snapshotEvery must not be negative");
+        Require(Output.Pictures is >= 0 and <= 100, "output.pictures must be between 0 and 100");
         Require(Output.SpeciesLimit >= 1, "output.speciesLimit must be at least 1");
         if (errors.Count > 0) throw new RecipeException(string.Join("\n", errors));
 
@@ -239,6 +240,8 @@ public sealed class OutputSettings
     public long MetricsEvery { get; set; } = 2000;
     /// <summary>Steps between snapshots; 0 saves only the final state.</summary>
     public long SnapshotEvery { get; set; }
+    /// <summary>Number of pictures on the overview sheet of the run; 0 for no sheet.</summary>
+    public int Pictures { get; set; } = 12;
     /// <summary>How many of the most common molecules to list each time.</summary>
     public int SpeciesLimit { get; set; } = 20;
 }

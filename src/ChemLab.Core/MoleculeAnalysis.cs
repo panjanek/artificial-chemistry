@@ -32,6 +32,10 @@ public sealed class MoleculeAnalysis
     public Dictionary<string, (int count, int atoms)> Species { get; } = [];
 
     readonly Engine engine;
+    readonly List<string> names = [];
+
+    /// <summary>Name of the molecule that contains the atom; empty for a free atom.</summary>
+    public string NameOf(int atom) => names[MoleculeOf[atom]];
 
     public MoleculeAnalysis(Engine engine)
     {
@@ -47,7 +51,12 @@ public sealed class MoleculeAnalysis
             if (MoleculeOf[first] >= 0) continue;
             int id = molecules++;
             MoleculeOf[first] = id;
-            if (engine.BondCount(first) == 0) { FreeAtoms++; continue; }
+            if (engine.BondCount(first) == 0)
+            {
+                FreeAtoms++;
+                names.Add("");
+                continue;
+            }
             members.Clear();
             members.Add(first);
             int ends = 0, mostBonds = 0;
@@ -70,6 +79,7 @@ public sealed class MoleculeAnalysis
             squares += (long)size * size;
             if (loops == 1 && mostBonds == 2) Rings++;
             string name = Name(members, loops, mostBonds);
+            names.Add(name);
             Species[name] = (Species.GetValueOrDefault(name).count + 1, size);
         }
         if (n > FreeAtoms) MeanSize = (double)squares / (n - FreeAtoms);
