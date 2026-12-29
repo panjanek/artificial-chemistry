@@ -77,7 +77,7 @@ static class Explore
             if (r.Form.Length <= 100) Console.WriteLine($"  tested as {r.Form}" + (r.Company == "" ? "" : $", with {r.Company} from the start"));
             foreach (var t in r.Trials.Where(t => t.Placed > 0))
                 Console.WriteLine($"  seed {t.Seed}: {t.Placed} became {(t.Multiplied ? "" : "at most ")}{t.Seeded} in {t.Steps:#,0} steps"
-                    + (t.Multiplied ? $", {t.Control} without them" : "") + (t.Generations > 0 ? $"; {t.Generations} generations of copies" : ""));
+                    + (t.Multiplied ? $", {t.Control} without them, {t.Loose} from their loose atoms" : "") + (t.Generations > 0 ? $"; {t.Generations} generations of copies" : ""));
         }
         folder.SaveJson("growth.json", results);
         Console.WriteLine($"{clock.Elapsed.TotalSeconds:0.0} s, saved in {folder.File("growth.json")}");
@@ -133,9 +133,65 @@ static class Explore
         Console.WriteLine($"{clock.Elapsed.TotalSeconds:0} s, saved in {folder}");
     }
 
+    // ---------------------------------------------------------------- search
+
+    public static void SearchRules(Options o)
+    {
+        o.Allow("count", "seed", "random", "states", "rules", "most-rules", "steps", "set", "out", "force", "parallel", "quiet");
+        var changes = o.All("set").ToList();
+        if (o.Text("steps") is not null) changes.Add("steps=" + o.Whole("steps", 0));
+        var recipe = Recipe.Load(o.Target("a recipe file"), changes);
+        int Positive(string name, int otherwise) => (int)Math.Max(1, o.Whole(name, otherwise));
+        int count = Positive("count", 2000), rules = Positive("rules", 10), states = Positive("states", 6), seed = Positive("seed", 1);
+        if (states is < 2 or > RuleSet.MaxState + 1) throw new RecipeException($"--states must be between 2 and {RuleSet.MaxState + 1}");
+        var space = new RuleSpace([.. recipe.Elements.Keys], states, rules, Math.Max(rules, Positive("most-rules", Math.Max(16, recipe.Rules.Count))));
+        if (recipe.Environment.Mutation == 0 && recipe.Molecules.All(m => m.Count == 0)) Console.WriteLine("warning: without molecules at the start (such as random chains) and without environment.mutation, most soups will stay as they are");
+        string folder = o.Text("out") ?? Path.Combine("runs", recipe.Name + "-search");
+        if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            if (!o.Has("force")) throw new RecipeException($"{folder} already contains files; use --force to replace the search, or choose another folder with --out");
+            if (!File.Exists(Path.Combine(folder, "search.csv"))) throw new RecipeException($"{folder} does not look like a chemlab search, so it was not replaced");
+            foreach (string f in Directory.EnumerateFiles(folder, "best-*.json")) File.Delete(f);
+        }
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "recipe.json"), recipe.ToJson());
+
+        var search = new Search(recipe, space, seed);
+        var clock = Stopwatch.StartNew();
+        double reported = 0;
+        using (var table = new StreamWriter(Path.Combine(folder, "search.csv")) { NewLine = "\n" })
+        {
+            table.WriteLine(Search.Header);
+            search.Run(count, !o.Has("random"), Positive("parallel", Cores), c =>
+            {
+                table.WriteLine(Search.Row(c));
+                if (o.Has("quiet") || clock.Elapsed.TotalSeconds - reported < 5) return;
+                reported = clock.Elapsed.TotalSeconds;
+                table.Flush();
+                Console.WriteLine($"{100.0 * c.Number / count,4:0}%  {c.Number} rule sets, {reported:0} s, {search.Best.Count(b => b.Proof == Proof.CopiesItself)} niches with a molecule that copies itself");
+            });
+        }
+        var best = search.Best.Where(c => c.Found.BestCopies > 0).OrderByDescending(c => c.Niche).ToList();
+        var rows = new List<string[]> { new[] { "", "molecule", "copies itself", "copies", "exact", "generations", "kinds", "heredity" } };
+        for (int i = 0; i < best.Count; i++)
+        {
+            var (c, f) = (best[i], best[i].Found);
+            var result = recipe.Copy();
+            (result.Name, result.Rules) = ($"best-{i + 1:00}", [.. c.Rules]);
+            result.Description = $"Rule set {c.Number} of a search with seed {seed}. {f.Best} was copied {f.BestCopies} times.";
+            File.WriteAllText(Path.Combine(folder, result.Name + ".json"), result.ToJson());
+            rows.Add([result.Name, Shorten(f.Best, 24), c.Proof switch { Proof.CopiesItself => "yes", Proof.AtomsSpread => "its atoms do", _ => "not proven" }, f.BestCopies.ToString(), (100 * f.BestFidelity).ToString("0") + "%", f.Generations.ToString(), f.Kinds.ToString(), f.Bits.ToString("0.00", CultureInfo.InvariantCulture) + " bits"]);
+        }
+        if (best.Count == 0) Console.WriteLine("nothing was copied over two generations in any soup"); else Align(rows, right: c => c > 2);
+        Console.WriteLine($"{count} rule sets, {clock.Elapsed.TotalSeconds:0} s, saved in {folder}");
+    }
+
+    // ---------------------------------------------------------------- tables
+
     static void Compare(List<SweepRun> runs, int seeds)
     {
         string[] shown = ["molecules", "largest", "freeAtoms", "reactions", "copies", "generations"];
+        if (runs.Any(r => r.Summary?.Heredity.Bits >= 0.1)) shown = [.. shown, "heredity"];
         if (runs.Any(r => r.Summary is { } s && (s.Cells > 0 || s.Divisions > 0))) shown = [.. shown, "cells", "divisions", "completeDivisions"];
         var measures = shown.Select(name => Sweep.Measures.First(m => m.name == name)).ToList();
         var groups = runs.GroupBy(r => r.VariantNumber).Select(g => g.ToList()).ToList();

@@ -43,6 +43,8 @@ public sealed class RecipeCheck
         int element = 0;
         foreach (var e in recipe.Elements.Values) present[element++ * rules.StateCount + e.State] = e.Count > 0 || recipe.Environment.Flood is not null;
         foreach (var a in recipe.Molecules.Where(m => m.Count > 0).SelectMany(m => m.Atoms(recipe)).SelectMany(p => p)) present[a.element * rules.StateCount + a.state] = true;
+        if (recipe.Molecules.Any(m => m.Random is not null && m.Count > 0))
+            for (int a = 0; a < s; a++) present[a] |= recipe.Elements.Values.ElementAt(a / rules.StateCount).Count > 0;
         if (recipe.Environment.Mutation > 0)
             for (int a = 0; a < s; a++) present[a] |= Enumerable.Range(a / rules.StateCount * rules.StateCount, rules.StateCount).Any(b => present[b]);
 

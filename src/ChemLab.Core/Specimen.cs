@@ -31,6 +31,9 @@ public sealed record Specimen(string Name, string Form, int[] Elements, int[] St
             [.. members.Select(engine.ElementOf)], [.. members.Select(engine.StateOf)], [.. positions.Select(p => p - centre)], [.. bonds]);
     }
 
+    /// <summary>Its atoms, each on its own.</summary>
+    public IEnumerable<Specimen> Apart() => Elements.Select((e, k) => this with { Elements = [e], States = [States[k]], Positions = [Vector3.Zero], Bonds = [] });
+
     /// <summary>
     /// The most common form of the molecule with this name, or null if there is none. Forms differ in the states of the
     /// atoms: a strand that is just being copied looks different from one at rest.

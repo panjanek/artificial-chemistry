@@ -231,7 +231,7 @@ public sealed unsafe partial class Engine : IDisposable
         Vector3 Anywhere() => new(random.Next() * boxSize[0], random.Next() * boxSize[1], is3D ? random.Next() * boxSize[2] : 0);
 
         int rings = Recipe.Molecules.Where(m => m.Ring is not null).Sum(m => m.Count), ringsPlaced = 0, perRow = (int)Math.Ceiling(Math.Sqrt(rings));
-        foreach (var molecule in Recipe.Molecules)
+        foreach (var molecule in Recipe.Molecules.Where(m => m.Random is null))
         {
             var parts = molecule.Atoms(Recipe);
             for (int c = 0; c < molecule.Count; c++)
@@ -261,6 +261,23 @@ public sealed unsafe partial class Engine : IDisposable
             for (int c = 0; c < e.Count; c++) Put(Anywhere(), element, e.State);
             element++;
         }
+        // Random chains take free atoms out of the soup, each of them at most once.
+        int free = Recipe.Elements.Values.Sum(e => e.Count);
+        var unused = Enumerable.Range(n - free, free).ToArray();
+        foreach (var molecule in Recipe.Molecules.Where(m => m.Random is not null))
+            for (int c = 0; c < molecule.Count; c++)
+            {
+                Vector3 start = Anywhere(), direction = random.Direction(Dimensions);
+                for (int k = 0, previous = -1; k < molecule.Random; k++)
+                {
+                    int pick = (int)(random.Next() * free), i = unused[pick];
+                    unused[pick] = unused[--free];
+                    n = i;
+                    Put(start + direction * k, atoms.Element[i], (int)(random.Next() * Rules.StateCount));
+                    if (previous >= 0) Link(previous, i);
+                    previous = i;
+                }
+            }
         for (int i = 0; i < AtomCount; i++)
         {
             if (atoms.BondCount[i] > maxBonds[atoms.Element[i]]) throw new RecipeException($"a starting molecule gives {Rules.Elements[atoms.Element[i]]} more bonds than its maxBonds");

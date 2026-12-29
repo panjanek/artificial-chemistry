@@ -278,7 +278,7 @@ public sealed class RunFolder
         string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
         return new Summary(recipe.Name, version, recipe.Seed, recipe.Space.Dim, engine.AtomCount, engine.Step, engine.ReactionCount,
             Math.Round(temperature, 3), a.FreeAtoms, a.Molecules, a.Largest, Math.Round(a.MeanSize, 2), a.Loops, a.Rings, a.Species.Count,
-            cells.Cells.Count, cells.Divisions, cells.Complete, a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), engine.Family.Copied.Take(10).ToList(), rules, warnings,
+            cells.Cells.Count, cells.Divisions, cells.Complete, a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), engine.Family.Copied.Take(10).ToList(), Heredity.Of(ReadFamily()), rules, warnings,
             engine.ThreadCount, Math.Round(seconds, 2), Math.Round(secondsPerStep * 1e6, 1));
     }
 }
@@ -298,5 +298,5 @@ public sealed record RuleUse(string Rule, long Fired);
 public sealed record Summary(string Name, string Version, int Seed, int Dim, int Atoms, long Steps, long Reactions,
     double Temperature, int FreeAtoms, int Molecules, int Largest, double MeanSize, int Loops, int Rings, int SpeciesCount,
     int Cells, int Divisions, int CompleteDivisions,
-    List<SpeciesUse> MostCommon, List<Copying> Copied, List<RuleUse> Rules, List<string> Warnings,
+    List<SpeciesUse> MostCommon, List<Copying> Copied, Heredity Heredity, List<RuleUse> Rules, List<string> Warnings,
     int Threads, double Seconds, double MicrosecondsPerStep);

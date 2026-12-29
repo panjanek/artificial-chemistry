@@ -1,0 +1,22 @@
+{
+  "name": "found-pair",
+  "description": "Four more rules that a search found. A bonded pair A4-A5 grows to five atoms and breaks into three and two. No single atom can start it: the bond matters.",
+  "steps": 300000,
+  "space": {
+    "dim": 2,
+    "size": [50, 50]
+  },
+  "physics": { "freeRepulsion": 0.1 },
+  "elements": {
+    "A": { "count": 1000, "color": "#38bdf8" }
+  },
+  "molecules": [
+    { "structure": "A4-A5", "count": 4 }
+  ],
+  "rules": [
+    "x5 + x0 -> x6-x5",
+    "x6-A4 -> x7-A2 @0.1",
+    "x0 + x2 -> x8-x7",
+    "A6-x7 -> A4 + x5"
+  ]
+}

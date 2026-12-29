@@ -119,12 +119,15 @@ public sealed class Recipe
         void CheckMolecule(MoleculeSettings m)
         {
             Require(m.Count >= 0, "molecules.count must not be negative");
-            Require((m.Structure is null) != (m.Ring is null), "each molecule needs either 'structure' or 'ring'");
+            Require(new object?[] { m.Structure, m.Ring, m.Random }.Count(x => x is not null) == 1, "each molecule needs either 'structure', 'ring' or 'random'");
+            if (m.Random is { } length) Require(length >= 2, "molecules.random is the length of the chains and must be at least 2");
             if (m.Ring is not null) Require(m.Size >= 3, "a ring needs a size of at least 3");
             else Require(m.Inside.Length == 0, "only a ring can have something 'inside'");
+            Require(m.Inside.All(i => i.Random is null), "random chains cannot be placed inside a ring");
             foreach (var inner in m.Inside) CheckMolecule(inner);
         }
         foreach (var m in Molecules) CheckMolecule(m);
+        Require(Molecules.Sum(m => (long)(m.Random ?? 0) * m.Count) <= Elements.Values.Sum(e => (long)e.Count), "there are not enough free atoms for that many random chains");
         Require(Reactions.Radius is > 0 and <= 5, "reactions.radius must be above 0 and at most 5");
         Require(Reactions.Every >= 1, "reactions.every must be at least 1");
         Require(Environment.Mutation is >= 0 and <= 1, "environment.mutation is a probability between 0 and 1");
@@ -192,6 +195,11 @@ public sealed class MoleculeSettings
     /// <summary>A closed ring made of 'size' copies of this atom, such as "M1".</summary>
     public string? Ring { get; set; }
     public int Size { get; set; }
+    /// <summary>
+    /// Length of chains made of randomly chosen free atoms in random states, every one of them different. They use up free
+    /// atoms instead of adding new ones.
+    /// </summary>
+    public int? Random { get; set; }
     /// <summary>Molecules placed inside the ring: chains such as "E8-A1-F1", or objects like this one, so that rings can lie in rings.</summary>
     [JsonConverter(typeof(InsideConverter))]
     public MoleculeSettings[] Inside { get; set; } = [];
@@ -200,7 +208,7 @@ public sealed class MoleculeSettings
     /// <summary>What lies inside, with every molecule repeated as often as its count says.</summary>
     internal IEnumerable<MoleculeSettings> Contents => Inside.SelectMany(m => Enumerable.Repeat(m, m.Count));
 
-    /// <summary>The atoms of the ring or chain, followed by those of everything inside.</summary>
+    /// <summary>The atoms of the ring or chain, followed by those of everything inside. None for random chains, which bring no atoms of their own.</summary>
     internal (int element, int state)[][] Atoms(Recipe recipe)
     {
         var names = recipe.Elements.Keys.ToList();
@@ -214,6 +222,7 @@ public sealed class MoleculeSettings
             return (e, s);
         }).ToArray();
         var parts = new List<(int, int)[]>();
+        if (Random is not null) return [];
         if (Ring is not null)
         {
             var atom = Chain(Ring);

@@ -1,0 +1,22 @@
+{
+  "name": "random-soup",
+  "description": "A soup without rules, for 'chemlab search'. 40 random chains of three atoms, rare random changes of state, and floods that bring back food.",
+  "steps": 25000,
+  "space": {
+    "dim": 2,
+    "size": [32, 32]
+  },
+  "physics": { "freeRepulsion": 0.1 },
+  "elements": {
+    "A": { "count": 145, "color": "#38bdf8" },
+    "B": { "count": 145, "color": "#a3e635" },
+    "C": { "count": 145, "color": "#fb7185" }
+  },
+  "molecules": [
+    { "random": 3, "count": 40 }
+  ],
+  "environment": {
+    "mutation": 0.00002,
+    "flood": { "every": 10000, "fraction": 0.5 }
+  }
+}

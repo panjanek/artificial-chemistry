@@ -8,6 +8,7 @@ const string Help = """
       chemlab run <recipe.json> [options]     simulate and save the results in a folder
       chemlab resume <run folder> [options]   continue a run from its latest snapshot
       chemlab sweep <recipe.json> [options]   run many variants of a recipe and compare them
+      chemlab search <recipe.json> [options]  look for rules that make molecules copy themselves
       chemlab growth <run folder> [options]   test which molecules of a run copy themselves
       chemlab family <run folder>             show and draw who descends from whom
       chemlab sheet <run folder> [options]    redraw the overview: several moments on one picture
@@ -39,6 +40,15 @@ const string Help = """
       --seeds <n>          runs per variant (default: 4)
       --parallel <n>       runs at the same time (default: three quarters of the processor's threads)
       --no-growth          do not test copied molecules for growth
+
+    Options for search; also --set, --steps, --force, --quiet, --out and --parallel as above
+      --count <n>          rule sets to try (default: 2000)
+      --seed <n>           another number gives another search (default: 1)
+      --random             make every rule set at random; default: change the best ones so far,
+                           starting from the rules in the recipe or, if it has none, from random ones
+      --states <n>         new rules use the states 0 to n-1 (default: 6)
+      --rules <n>          rules in a random rule set (default: 10)
+      --most-rules <n>     changes never make a rule set longer than this (default: 16)
 
     Options for growth
       --molecule <name>    test this one, as named in species.csv; default: the most copied and most common
@@ -80,6 +90,7 @@ try
         case "render": Pictures.Render(options); return 0;
         case "video": Pictures.Video(options); return 0;
         case "sweep": Explore.SweepRecipe(options); return 0;
+        case "search": Explore.SearchRules(options); return 0;
         case "growth": Explore.Growth(options); return 0;
         case "family": Explore.Family(options); return 0;
         case "check": return Check(options);
@@ -155,6 +166,7 @@ static void Print(RunFolder folder, Summary s)
     if (s.MostCommon.Count > 0) Console.WriteLine("  " + string.Join("  ", s.MostCommon.Take(6).Select(m => $"{m.Species} x{m.Count}")));
     if (s.Copied.Where(c => c.Generations >= 2).Take(4).ToList() is { Count: > 0 } copied)
         Console.WriteLine("  copied from parent to child: " + string.Join(", ", copied.Select(c => $"{c.Species} {c.Copies} times over {c.Generations} generations")));
+    if (s.Heredity is { Bits: >= 0.1 } h) Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  heredity: {h.Bits:0.00} bits; {100 * h.Fidelity:0}% of {h.Births} births were exact copies"));
     if (s.Cells > 0 || s.Divisions > 0) Console.WriteLine($"  {s.Cells} closed cells, {s.Divisions} divisions, {s.CompleteDivisions} of them with molecules on both sides");
     foreach (var w in s.Warnings) Console.WriteLine("  warning: " + w);
     Console.WriteLine($"  saved in {folder.Path}");
@@ -163,7 +175,7 @@ static void Print(RunFolder folder, Summary s)
 /// <summary>Command line: a command, at most one target, and --options.</summary>
 sealed class Options
 {
-    static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "controls", "no-growth"];
+    static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "controls", "no-growth", "random"];
     readonly List<(string name, string value)> options = [];
     readonly string? target;
     public string Command { get; }

@@ -179,10 +179,10 @@ public class ExploreTests
         Assert.That(r.Trials.Select(t => (t.Placed, t.Seeded)), Is.All.EqualTo((4, 4)));
     }
 
-    /// <summary>GG needs a bite of BB for each copy of itself.</summary>
+    /// <summary>GG needs a bite of BB for each copy of itself. A single G can bite, but does nothing with it.</summary>
     static readonly Recipe Eaters = Recipe.Parse("""
         { "elements": { "G": { "count": 200 }, "B": { } }, "space": { "size": [30, 30] }, "molecules": [ { "structure": "G1-G1", "count": 5 }, { "structure": "B1-B1", "count": 100 } ],
-          "rules": [ "G1+B1 -> G2+B4", "B4-B* -> B0+B0", "G2+G0 -> G3-G4", "G4+G0 -> G5-G6", "G3-G5 -> G1+G1", "G6 -> G1" ] }
+          "rules": [ "G1+B1 -> G2+B4", "B4-B* -> B0+B0", "G2-G1 -> G3-G4", "G3+G0 -> G5-G6", "G6+G0 -> G7-G1", "G5-G7 -> G8+G1", "G8-G4 -> G1-G1" ] }
         """);
 
     [Test]

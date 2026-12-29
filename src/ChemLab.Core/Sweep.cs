@@ -13,7 +13,7 @@ public sealed record Variant(string Label, IReadOnlyList<string> Changes, int? W
     {
         var recipe = Recipe.Parse(recipeText, Changes.Append($"seed={seed}"));
         if (WithoutRule is { } rule) recipe.Rules.RemoveAt(rule);
-        return Unseeded ? GrowthTest.Soup(recipe, keepFloods: true) : recipe;
+        return Unseeded ? GrowthTest.Soup(recipe, keepEnvironment: true) : recipe;
     }
 }
 
@@ -211,7 +211,7 @@ public static class Sweep
     [
         ("molecules", r => r.Summary!.Molecules), ("largest", r => r.Summary!.Largest), ("meanSize", r => r.Summary!.MeanSize), ("rings", r => r.Summary!.Rings),
         ("loops", r => r.Summary!.Loops), ("kinds", r => r.Summary!.SpeciesCount), ("freeAtoms", r => r.Summary!.FreeAtoms), ("reactions", r => r.Summary!.Reactions),
-        ("copies", r => r.Copied.Copies), ("generations", r => r.Copied.Generations),
+        ("copies", r => r.Copied.Copies), ("generations", r => r.Copied.Generations), ("heredity", r => r.Summary!.Heredity.Bits),
         ("cells", r => r.Summary!.Cells), ("divisions", r => r.Summary!.Divisions), ("completeDivisions", r => r.Summary!.CompleteDivisions),
     ];
 

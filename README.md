@@ -29,6 +29,7 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 | `chemlab resume <run folder> --steps 1e6` | Continue from the latest snapshot, exactly as if the run had never stopped |
 | `chemlab sweep <recipe.json>` | Run many variants of a recipe with several seeds and compare them |
 | `chemlab growth <run folder>` | Test which molecules of a run copy themselves |
+| `chemlab search <recipe.json>` | Look for rules that make molecules copy themselves |
 | `chemlab family <run folder>` | Show and draw who descends from whom |
 | `chemlab sheet <run folder>` | Redraw the overview, for example in other colours |
 | `chemlab render <run folder>` | Save single pictures (PNG) |
@@ -53,9 +54,9 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
     "B": { "count": 6 }
   },
   "attraction": [ { "between": ["A", "A"], "strength": 0.5, "range": 1 } ],
-  "molecules": [ { "structure": "B1-A2", "count": 3 } ],   // or { "ring": "A1", "size": 50, "inside": ["B1-A2"] }; see "Cells" below
+  "molecules": [ { "structure": "B1-A2", "count": 3 } ],   // or a ring, see "Cells" below, or random chains, see "Search"
   "rules": [ "B0 + A0 -> B1-A2", "B1 + A0 -> B2-A1", "A1 ^ A2 -> A2-A3", "B2-A3 -> B1+A4" ],
-  "environment": { "flood": { "every": 30000, "fraction": 0.5 }, "mutation": 0 },
+  "environment": { "flood": { "every": 30000, "fraction": 0.5 }, "mutation": 0 },   // mutation: chance per atom and step of a random new state
   "output": { "metricsEvery": 2000, "snapshotEvery": 50000, "pictures": 12 }   // pictures on the overview sheet, 0 for none
 }
 ```
@@ -164,7 +165,7 @@ A `*` in the table means that all values lie above or below all values of the fi
 
 `run` records who descends from whom: if a molecule builds another one on itself from free atoms and lets go of it, it becomes a parent. `family` sums this up and draws a tree. Things that merely break and grow, such as polymers, also leave traces there, so descent alone is no proof.
 
-`growth` is the proof. It places a few copies of a molecule in a fresh soup of free atoms, and runs the same soup without them. If the molecule appears only where it was placed, it copies itself. If it appears in both, it forms by itself. Without `--molecule`, it chooses the most copied and most common molecules. `sweep` runs this test automatically and lists what it finds under "replicator".
+`growth` is the proof. It places a few copies of a molecule in a fresh soup of free atoms, without floods and random mutations. It then runs the same soup twice more: without the molecules, and with the same molecules taken apart into loose atoms. A molecule copies itself if it multiplies only where whole ones were placed. If it also appears without any, it forms by itself. If its loose atoms are enough, it is a state that spreads from atom to atom. Without `--molecule`, it chooses the most copied and most common molecules. `sweep` runs this test automatically and lists what it finds under "replicator".
 
 Some molecules live on others, such as a predator on its prey. If a molecule was copied in the run but does not multiply alone, `growth` tests it again together with the other copied molecules, which are then in both soups:
 
@@ -173,6 +174,28 @@ EGF: copies itself in 5 of 6 trials, but only together with EBF
 ```
 
 `--with EBF` or `--with "EBF x50"` chooses the company yourself.
+
+`run` and `sweep` also report **heredity** in bits: how much the structure of a parent says about the structure of its child. If all children look alike, or do not resemble their parents, it is 0. If two kinds are equally common and each has only children of its own kind, it is 1 bit, with four kinds 2 bits. Like the growth test, this needs no knowledge of the rules.
+
+### Search
+
+`search` looks for rules nobody has thought of:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe search recipes/17-random-soup.json --states 10 --rules 14 --most-rules 24 --count 6000 --seed 2
+```
+
+It invents rule sets, runs a small soup with each, and keeps the best one of every niche: by the size of the molecule that was copied, by heredity, and by what the growth test says about it. New rule sets are the kept ones with one to three random changes. `--random` makes every rule set from scratch instead, for comparison. If the recipe already has rules, the search starts from them.
+
+The folder contains `search.csv` with every rule set that was tried, and `best-01.json` and so on, which are ordinary recipes for `run`, `sweep` and `growth`. This takes about ten minutes. Most finds do not hold up when they are tested again with new seeds, and some searches find nothing that does, so check them:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep runs/random-soup-search/best-01.json --seeds 8 --steps 100000
+```
+
+Something has to start the first molecule. `"molecules": [ { "random": 3, "count": 40 } ]` turns some of the free atoms into chains of three with random elements and states. `environment.mutation` gives atoms a random new state now and then.
+
+[Recipe 18](recipes/18-found-replicator.json) and [recipe 19](recipes/19-found-pair.json) are two finds of this search, cut down to the four rules that matter. Recipe 18 starts from free atoms alone.
 
 ## Pictures and videos
 
@@ -201,4 +224,4 @@ Nothing has to be planned before a run. Because a run depends only on its recipe
 dotnet test -c Release
 ```
 
-They cover the rule language, forces against a slow reference calculation, diffusion and temperature against theory, reaction rates, repeatability, snapshots, the family record, cells and their division, the growth test, sweeps, the behaviour of the main recipes, and the pictures and videos.
+They cover the rule language, forces against a slow reference calculation, diffusion and temperature against theory, reaction rates, repeatability, snapshots, the family record, heredity, cells and their division, the growth test, sweeps, random rules and the search, the behaviour of the main recipes, and the pictures and videos.

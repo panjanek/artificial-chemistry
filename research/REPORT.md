@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -14,7 +14,7 @@
 | GPU? | **CPU. A GPU version is not worth building for this machine now.** *(corrected)* | Section 6: the finished CPU engine beats a simple GPU version from 10,000 atoms up. |
 | Language | C# / .NET 10, console only, software renderer | An 800-pixel frame costs about 60 ms on one core, with no window or graphics driver involved. |
 
-The long-term goals look reachable with purely local rules. In small, partly designed form, the prototype already shows template replication, selection, predation, and membranes that grow while strands replicate inside. What it does **not** show is any of these arising from an unseeded soup, or cells dividing.
+The long-term goals look reachable with purely local rules. In small, partly designed form, the prototype already shows template replication, selection, predation, and membranes that grow while strands replicate inside. What it does **not** show is any of these arising from an unseeded soup, or cells dividing. *(Shown later: cells that divide in section 16, and replicators from an unseeded soup in section 17. Predators and cells still need a designed start.)*
 
 ![Chemistries](media/fig1-chemistries.png)
 
@@ -104,7 +104,7 @@ These are partly designed: I wrote the rules and placed the first molecules.
 
 A script invented 27 random rule sets and scored each one by "many identical copies of molecules with 4 or more atoms". Working replicators score 0.66 and jammed ones 0. The best random chemistry scored 0.95, but it only made 108 copies of `ABBA` that then stopped. That is self-assembly, not replication.
 
-So the approach works technically, but the score also needs a **growth test**: does the molecule speed up its own production? (It exists now, see section 13.) Nine of the 27 runs were cut short by the busy machine, so treat this as a proof of concept only.
+So the approach works technically, but the score also needs a **growth test**: does the molecule speed up its own production? (It exists now, see section 13.) Nine of the 27 runs were cut short by the busy machine, so treat this as a proof of concept only. (Section 17 has the finished search.)
 
 ## 5. 2D or 3D
 
@@ -209,7 +209,7 @@ chemlab bench                                                       speed test
 | **4. Speed** — done with step 1 | Multi-threading, vectorised forces, final benchmark, decision on a GPU backend | Measured on an idle machine |
 | **5. Evolution** — goal reached, see sections 14 and 15 | Inherited mutation, steady decay, food that must be caught, predators and prey that coexist, letters with different jobs. All of it works with rules alone. | Longer strands evolve and stay because of what they do |
 | **6. Cells** — done, see section 16 | Membrane material made by the genome, growth, division; then an inner compartment as a nucleus | A cell divides and both halves carry a genome |
-| **7. Emergence** | Random and guided search, unseeded soups, long runs | A replicator nobody designed |
+| **7. Emergence** — done, see section 17 | Random and guided search, unseeded soups, long runs | A replicator nobody designed |
 
 Cell division (6) and undesigned replicators (7) are open research; the literature shows both are possible in similar systems.
 
@@ -599,4 +599,114 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/15-dividing-cells.
 ```
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/16-nucleus.json --seeds 14 --no-growth --variant "no check: rules.40=M25-M25 -> M26-M26; rules.41=M24-M24 -> M27-M27"
+```
+
+## 17. Step 7: replicators nobody designed
+
+A search through random rules found molecules that copy themselves. Four rules are enough. Both finds also start from nothing but free atoms, in 8 of 8 runs each. What they pass on is very little: one letter, not a sequence.
+
+![From free atoms to three kinds of replicators](media/found-replicator.png)
+
+Recipe 18, seed 2, starting without any molecule. Video: [found-replicator.mp4](media/found-replicator.mp4)
+
+### How the search works
+
+`chemlab search` invents rule sets, runs a small soup with each (435 atoms, 25,000 steps) and looks at what was copied from parent to child. It keeps the best rule set of every niche and makes new ones by changing one to three of its rules. Niches differ in the size of the copied molecule, in heredity, and in what the growth test says. The search is told nothing about how copying could work.
+
+The first molecules come from chance: 40 chains of three atoms with random letters and states, and rare random changes of state.
+
+**Heredity in bits** is a new measure: how much the structure of a parent says about that of its child. It is 0 for polymers that merely grow and break, and 0.8 to 1.3 for known replicators with two kinds of strands.
+
+### A stricter growth test
+
+The first "replicator" of the search was false. Single activated atoms picked up a free atom and let go again, so the same atoms without their bond did just as well. The growth test now has a second control: the same molecules, taken apart into loose atoms. The main strands of recipes 07, 08, 09, 12 and 15 still pass, with 0 copies from loose atoms in every trial.
+
+### Guided against random search
+
+Four searches each, 6,000 rule sets per search, 10 states:
+
+| | Guided | Entirely random |
+|---|---|---|
+| Something was built on a parent at least once | 20,377 of 24,000 | 2,023 of 24,000 |
+| At least 5 copies of one molecule | 13,451 | 17 |
+| Best of every niche | 72 | 10 |
+| Of these, "copies itself" according to the search | 12 | 0 |
+| Confirmed with new seeds, at least 2 of 3 trials | **4** | **0** (of all 17) |
+
+- **Most finds are not what they seem.** Of the 12 that the search believed in, 8 failed when they were tested again. In another 27, only a state spreads from atom to atom.
+- Of the four that passed, three come from the same search and share their ancestors. The fourth, from another search, is weak: 2 of 3 trials and few copies. Two of the four searches found nothing. So this is a rare success, not a reliable method.
+- The common ancestor of the good finds was a random rule set that copied nothing. The first one the search believed in was number 438. Recipe 18 comes from number 3,611 and recipe 19 from number 5,999.
+
+### What was found
+
+Both finds had 17 to 22 rules. Four of them do the work, and recipes 18 and 19 contain only those, unchanged.
+
+![The copying cycle](media/replicator-cycle.png)
+
+Recipe 18 in a small box, coloured by state. The chain grows from three atoms to five and breaks into three and two. The two takes up one more atom and is complete as well.
+
+| | Recipe 18: chain of three | Recipe 19: pair |
+|---|---|---|
+| Cycle | 3 → 5 → 3 + 2, then 2 → 3 | 2 → 5 → 3 + 2, then 3 → 4 → 2 + 2 |
+| Copies itself, growth test | 3 of 3, for each of `AAA`, `BBB`, `CCC` | 3 of 3 |
+| Same atoms, loose | 1–3 instead of 18–24 | 2–3 instead of 17–27 |
+| Smallest start | **one atom in state 4** | **a bonded pair** `A4-A5`; no single atom works, in any state |
+| Kinds that breed true | 3 (one per letter), 1.5 bits | 1 |
+
+This is growth and fission, not copying from a template. It is much simpler than the designed replicators, and it carries much less: the letter of the first atom, and nothing else.
+
+Recipe 18 is a borderline case. The loose atoms of the finished molecule do nothing, but an atom in state 4, which occurs halfway through the cycle, is enough. Recipe 19 is a molecule in the strict sense: without the bond nothing happens.
+
+### Starting from free atoms only
+
+No molecule at the start; random changes of state are the only source of new things. 8 seeds each:
+
+| | Recipe 18 | Recipe 19 |
+|---|---|---|
+| Accidents only, very rare | 8 of 8 (2 in 10 million per atom and step; first copies after 10,000 to 97,000 steps) | 8 of 8 (1 in 10 million; 136,000 to 322,000 steps) |
+| Accidents and floods | 8 of 8, still copying after 5 million steps | 8 of 8, still copying after 1 million steps |
+
+- Recipe 18 needs one accident: a free atom that gets state 4. Recipe 19 needs two. An atom in state 5 first makes a long, dead chain. If an atom inside that chain then gets state 4, the chain falls apart into pairs that multiply. Placing such chains confirms this: 3 of 3 with the second accident, 0 of 3 without it.
+- **Every rule counts.** Recipe 18 without rule 1, 2 or 3: no copies in any of 8 runs. Without rule 4, the two that breaks off stays a two: 15 copies on average instead of 116.
+- **Nothing better comes later.** With floods, recipe 18 made 17,000 to 21,000 births per run in 5 million steps, in lines of up to 73 generations. `AAA`, `BBB` and `CCC` stayed about equally common to the end in all 16 runs (two rates of accidents), because each kind eats only its own letter. Molecules of five or more atoms were copied a few times at most.
+
+### Copying too well prevents the beginning
+
+Hutton's rules as published, which jammed or mutated in section 4.2, do start by themselves: with random changes of state (1 in 100,000 per atom and step) and floods, the pair `EF` appears and takes over in 8 of 8 runs of 2 million steps. Recipe 07, which copies almost without errors, never starts (0 of 8). Its rule for closing a copy needs two atoms that are already connected nearby, so a first strand can never form.
+
+Adding one sloppy rule changes that. `x3+y6 -> x2-y3` lets two strangers bond, with a small probability:
+
+| Probability of the sloppy rule | Starts from free atoms | Copies of a placed `EABF` in 150,000 steps |
+|---|---|---|
+| 0 (recipe 07) | 0 of 8 | 233 |
+| **0.001** | **8 of 8** | **217** |
+| 0.01 | 8 of 8 | 171 |
+| 0.1 | 8 of 8 | 48 |
+| 1 | not run | 21 |
+
+So there is a useful range. At one in a thousand, a soup starts on its own and a longer strand is still copied well. But what starts is always `EF`, the shortest strand possible. In 2 million steps nothing longer took over.
+
+### What did not work
+
+- **Predators do not evolve from free atoms.** Recipe 12 (section 14) without its starting strands: in 8 runs of 4 million steps no strand from E to F was ever recorded. With the sloppy rule at 0.01, a few appeared again and again, but no line got going. The likely reason: in that recipe `EF` falls apart at once, so the easiest beginning is closed.
+- **Searching on from the finds gives new molecules, but no sequences.** From recipe 18, 1,440 further rule sets led to chains with two letters, such as `AAB` and `AC`. They hold up (6 of the 7 that the search believed in; 3 of 3 from recipe 19). But the second letter is written in a rule: `x8 + x0 -> x6-x5` had become `A8 + B0 -> A6-B5`. The parent still passes on one letter at most.
+
+### What this shows, and what it does not
+
+- The goal of step 7 is reached in its literal sense: a replicator nobody designed, found by a search that did not know what to look for, and starting from free atoms.
+- **It cannot evolve further.** Recipe 18 has three kinds because there are three letters. There is no sequence that could get better at anything.
+- Evolution of longer strands (sections 14 and 15) still needs a designed start. Joining the two is the open problem: rules that begin by themselves *and* carry a sequence.
+- The search used one size of soup, one density and three letters. With 24,000 rule sets it saw a tiny part of what is possible.
+- The new program gives byte-identical results for the 18 older recipes that were compared. 274 automatic tests cover all of this.
+
+The search takes about ten minutes on this machine:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe search recipes/17-random-soup.json --states 10 --rules 14 --most-rules 24 --count 6000 --seed 2
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe run recipes/18-found-replicator.json --seed 2
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/07-replicator-proofreading.json --seeds 8 --steps 2000000 --no-growth --variant "sloppy: molecules.0.count=0; environment.mutation=0.00001; environment.flood.every=50000; rules.+=x3+y6 -> x2-y3 @0.001"
 ```

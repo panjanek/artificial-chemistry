@@ -1,0 +1,24 @@
+{
+  "name": "found-replicator",
+  "description": "Four rules that a search found and nobody designed. From free atoms only, molecules AAA, BBB and CCC appear and copy themselves, each its own kind.",
+  "steps": 300000,
+  "space": {
+    "dim": 2,
+    "size": [60, 60]
+  },
+  "physics": { "freeRepulsion": 0.1 },
+  "elements": {
+    "A": { "count": 500, "color": "#38bdf8" },
+    "B": { "count": 500, "color": "#a3e635" },
+    "C": { "count": 500, "color": "#fb7185" }
+  },
+  "rules": [
+    "x8 + x0 -> x6-x5",
+    "x6 + x0 -> x2-x8",
+    "x7-y2 -> x4 + y7",
+    "x0 + x4 -> x8-x7"
+  ],
+  "environment": {
+    "mutation": 0.0000002
+  }
+}
