@@ -146,6 +146,11 @@ public class ReactionTests
     [TestCase("A1 + C1-B1 -> A2+C2-B2", false)] // A and B are bonded, which the rule does not say
     [TestCase("A1 + C1 + F1 -> A2+C2+F2", true)]
     [TestCase("B1-C1-D1 -> B2+C2+D2", true)]
+    [TestCase("a:A1 + b:D1 -> a:A2+b:D2 where a !~ b", false)]
+    [TestCase("a:A1 + b:F1 -> a:A2+b:F2 where a !~ b", true)]
+    [TestCase("a:A1 + b:C1 + c:F1 -> a:A2+b:C2+c:F2 where a !~ c", true)]
+    [TestCase("a:A1 + b:F1 + c:D1 -> a:A2+b:F2+c:D2 where a !~ c", false)]
+    [TestCase("a:A1 + b:C1 + c:F1 -> a:A2+b:C2+c:F2 where b !~ a", false)]
     public void RelationsMeanWhatTheySay(string rule, bool fires)
     {
         // One molecule in an empty box, with a radius that reaches all its atoms.
@@ -154,6 +159,21 @@ public class ReactionTests
               "molecules": [ { "structure": "A1-B1-C1-D1-F1" } ], "rules": [ "{{rule}}" ] }
             """));
         e.Run(2000);
+        Assert.That(e.ReactionCount, Is.EqualTo(fires ? 1 : 0));
+    }
+
+    /// <summary>Usually only the middle atom has to touch the other two.</summary>
+    [TestCase("", 2, true)]
+    [TestCase(" where a + c", 2, false)]
+    [TestCase(" where a + c", 1, true)]
+    [TestCase(" where c + a", 1, true)]
+    public void TheOuterAtomsTouchIfTheRuleSaysSo(string condition, float x, bool fires)
+    {
+        var group = new Specimen("", "", [0, 1, 2], [1, 1, 1], [new(0, 0, 0), new(1, 0, 0), x == 2 ? new(2, 0, 0) : new(0.5f, 0.87f, 0)], [(0, 1)]);
+        using var e = new Engine(Parse($$"""
+            { "elements": { "A": { }, "B": { }, "C": { } }, "space": { "size": [30, 30] }, "rules": [ "a:A1-b:B1 + c:C1 -> a:A2-b:B2 + c:C2{{condition}}" ] }
+            """), 1, [group]);
+        e.Run(5);
         Assert.That(e.ReactionCount, Is.EqualTo(fires ? 1 : 0));
     }
 

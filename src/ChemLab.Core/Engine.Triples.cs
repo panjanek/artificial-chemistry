@@ -66,13 +66,14 @@ public sealed unsafe partial class Engine
                 for (int e = start; e < stop; e++)
                 {
                     ref var rule = ref Rules.TripleEntries[e];
-                    if ((rule.BondsAfter & RuleSet.OuterPair) != 0 && !touching) continue; // new bonds need contact
+                    if (rule.AllTouch && !touching) continue; // for example because new bonds need contact
                     // If the same three atoms fit the rule in another way with the same result, only one of them has a chance.
                     if (touching && (rule.Symmetric & 1) != 0 && atoms.Id[first.atom] < atoms.Id[b]) continue;
                     if (touching && (rule.Symmetric & 2) != 0 && atoms.Id[second.atom] < atoms.Id[b]) continue;
                     if (!HasRoom(first, second, b, rule.BondsAfter)) continue;
                     ulong chance = Noise.Pair(Noise.Pair(tripleKey + (ulong)e * 0xD1342543DE82EF95, (uint)atoms.Id[first.atom], (uint)atoms.Id[second.atom]), (uint)atoms.Id[b], 0);
                     if (chance >> 32 >= rule.Threshold) continue;
+                    if (rule.Far != 0 && !AreFar(first.atom, b, second.atom, rule.Far)) continue;
                     ulong priority = Noise.Mix(chance + 1) | 1;
                     if (priority <= best) continue;
                     best = priority;
@@ -90,6 +91,10 @@ public sealed unsafe partial class Engine
         bool Fits(int atom, int change) => change <= 0 || atoms.BondCount[atom] + change <= maxBonds[atoms.Element[atom]];
         return Fits(first.atom, ab + ac - wasAb) && Fits(second.atom, bc + ac - wasBc) && Fits(middle, ab + bc - wasAb - wasBc);
     }
+
+    /// <summary>True if none of these pairs is connected through three bonds or fewer.</summary>
+    bool AreFar(int a, int b, int c, byte pairs) =>
+        ((pairs & RuleSet.FirstPair) == 0 || !AreNear(a, b)) && ((pairs & RuleSet.SecondPair) == 0 || !AreNear(b, c)) && ((pairs & RuleSet.OuterPair) == 0 || !AreNear(a, c));
 
     bool Touching(int i, int j)
     {

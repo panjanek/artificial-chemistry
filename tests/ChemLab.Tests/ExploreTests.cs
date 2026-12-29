@@ -179,6 +179,47 @@ public class ExploreTests
         Assert.That(r.Trials.Select(t => (t.Placed, t.Seeded)), Is.All.EqualTo((4, 4)));
     }
 
+    /// <summary>GG needs a bite of BB for each copy of itself.</summary>
+    static readonly Recipe Eaters = Recipe.Parse("""
+        { "elements": { "G": { "count": 200 }, "B": { } }, "space": { "size": [30, 30] }, "molecules": [ { "structure": "G1-G1", "count": 5 }, { "structure": "B1-B1", "count": 100 } ],
+          "rules": [ "G1+B1 -> G2+B4", "B4-B* -> B0+B0", "G2+G0 -> G3-G4", "G4+G0 -> G5-G6", "G3-G5 -> G1+G1", "G6 -> G1" ] }
+        """);
+
+    [Test]
+    public void AMoleculeThatLivesOnOthersIsTestedTogetherWithThem()
+    {
+        using var e = new Engine(Eaters, 1);
+        var analysis = new MoleculeAnalysis(e);
+        Specimen Find(string name) => Specimen.MostCommon(e, analysis, name)!;
+        List<GrowthResult> Run(List<Companion>? company, List<Companion>? copied) => GrowthTest.Run(Eaters, [Find("GG"), Find("BB")], 3, 20_000, 4, 6, company, copied);
+        List<Companion> both = [new(Find("GG"), 5), new(Find("BB"), 100)];
+
+        Assert.That(Run(null, null).Select(r => (r.Verdict, r.Company)), Is.All.EqualTo(("does not multiply", "")));
+        var found = Run(null, both);
+        // 100 BB are all matter of that kind, so only half of them are placed.
+        Assert.That((found[0].Verdict, found[0].CopiesItself, found[0].Company), Is.EqualTo(("copies itself, but only together with BB", true, "BB x50")));
+        Assert.That(found[1].Verdict, Is.EqualTo("does not multiply, alone or together with GG"));
+        Assert.That(Run(null, [both[1]]).Select(r => r.Verdict), Is.All.EqualTo("does not multiply"), "GG was not copied in the run, so there is no reason for another attempt");
+
+        var asked = Run([both[1] with { Count = 40 }], null);
+        Assert.That((asked[0].Verdict, asked[0].Company), Is.EqualTo(("copies itself, together with BB", "BB x40")));
+        Assert.That(Assert.Throws<RecipeException>(() => Run([both[1] with { Count = 101 }], null))!.Message, Does.Contain("enough B"));
+    }
+
+    [Test]
+    public void CompanionsAreInTheSoupWithoutTheMoleculeAsWell()
+    {
+        // BB makes GG, so GG appears in both.
+        var recipe = Recipe.Parse("""
+            { "elements": { "G": { "count": 200 }, "B": { } }, "space": { "size": [30, 30] }, "molecules": [ { "structure": "G1-G1", "count": 5 }, { "structure": "B1-B1", "count": 20 } ],
+              "rules": [ "G0+B1 -> G2+B1 @0.01", "G2+G0 -> G1-G1" ] }
+            """);
+        using var e = new Engine(recipe, 1);
+        var analysis = new MoleculeAnalysis(e);
+        var result = GrowthTest.Run(recipe, [Specimen.MostCommon(e, analysis, "GG")!], 3, 20_000, 4, 3, null, [new(Specimen.MostCommon(e, analysis, "BB")!, 20), new(Specimen.MostCommon(e, analysis, "GG")!, 5)]);
+        Assert.That((result[0].Verdict, result[0].CopiesItself), Is.EqualTo(("forms by itself where BB is present", false)));
+    }
+
     [Test]
     public void TheSoupHasTheSameMatter()
     {
@@ -219,6 +260,31 @@ public class ExploreTests
         Assert.That(Labels("space.size=[20, 30],[40,40]"), Is.EqualTo(new[] { "size=[20, 30]", "size=[40,40]" }));
         Assert.That(Labels("elements.A.count=1,2", "rules.0=A0 -> A1,A0 -> A2"), Is.EqualTo(new[] { "A.count=1 rules.0=A0 -> A1", "A.count=1 rules.0=A0 -> A2", "A.count=2 rules.0=A0 -> A1", "A.count=2 rules.0=A0 -> A2" }));
         Assert.That(Sweep.Grid(["physics.temperature=1,2", "steps=5"])[1].Changes, Is.EqualTo(new[] { "physics.temperature=2", "steps=5" }));
+        Assert.That(Labels("rules.0=A{1,2} -> A0,off"), Is.EqualTo(new[] { "rules.0=A{1,2} -> A0", "rules.0=off" }));
+    }
+
+    [Test]
+    public void EntriesCanChangeTogether()
+    {
+        var grid = Sweep.Grid(["elements.A.count=1..3:3; elements.B.count=9,8,7", "rules.+=off,A0 -> A1"]);
+        Assert.That(grid.Select(v => v.Label), Is.EqualTo(new[]
+        {
+            "A.count=1 B.count=9 rules.+=off", "A.count=1 B.count=9 rules.+=A0 -> A1", "A.count=2 B.count=8 rules.+=off",
+            "A.count=2 B.count=8 rules.+=A0 -> A1", "A.count=3 B.count=7 rules.+=off", "A.count=3 B.count=7 rules.+=A0 -> A1",
+        }));
+        Assert.That(grid[3].Changes, Is.EqualTo(new[] { "elements.A.count=2", "elements.B.count=8", "rules.+=A0 -> A1" }));
+    }
+
+    [Test]
+    public void VariantsCanBeWrittenByHand()
+    {
+        var v = Sweep.Named("no meal: rules.1=a:A1-b:A1 + c:B0 -> a:A1-c:B1-b:A1; elements.A.count=5");
+        Assert.That((v.Label, v.Changes), Is.EqualTo(("no meal", new[] { "rules.1=a:A1-b:A1 + c:B0 -> a:A1-c:B1-b:A1", "elements.A.count=5" })));
+        foreach (string wrong in new[] { "steps=5", "no change", "x: steps", ": steps=5", "x: steps=5;" })
+            Assert.That(Assert.Throws<RecipeException>(() => Sweep.Named(wrong))!.Message, Does.Contain("path=value"), wrong);
+        // Switching a rule off is the same as leaving it out.
+        string[] rows = [.. new[] { Sweep.Named("off: rules.1=off"), new Variant("out", [], WithoutRule: 1) }.Select(x => new RuleSet(x.Build(Pairs, 1)).Rules.Single().Text)];
+        Assert.That(rows, Is.All.EqualTo("A0+A0 -> A1-A1 @0.1"));
     }
 
     [TestCase("physics.temperature", "path=value")]
@@ -227,6 +293,8 @@ public class ExploreTests
     [TestCase("physics.temperature=1..x:3", "not a number")]
     [TestCase("physics.temperature=1..2:1", "between 2 and")]
     [TestCase("physics.temperature=0..2:3log", "above 0")]
+    [TestCase("physics.temperature=1,2;steps=1,2,3", "equally many values, not 2 and 3")]
+    [TestCase("physics.temperature=1,2;", "path=value")]
     public void VariationMistakesAreReported(string variation, string expected) =>
         Assert.That(Assert.Throws<RecipeException>(() => Sweep.Grid([variation]))!.Message, Does.Contain(expected));
 
@@ -267,13 +335,56 @@ public class ExploreTests
         Assert.That(Sweep.VariantTable(runs).TrimEnd().Split('\n'), Has.Length.EqualTo(5));
     }
 
+    [TestCase("EBF", "EBF", true)]
+    [TestCase("EBF", "EBBF", false)]
+    [TestCase("E*F", "EF", true)]
+    [TestCase("E*F", "EABF", true)]
+    [TestCase("E*F", "net1:B2E2F1#a7f6", false)]
+    [TestCase("E?F", "EBF", true)]
+    [TestCase("E?F", "EBBF", false)]
+    [TestCase("Na-?-*Cl", "Na-B-Fe-Cl", true)]
+    [TestCase("ring:A*", "ring:AAB", true)]
+    [TestCase("net1:B2E2F1#a7f6", "net1:B2E2F1#a7f6", true)]
+    public void PatternsMatchNames(string pattern, string name, bool fits) => Assert.That(Track.Pattern(pattern).IsMatch(name), Is.EqualTo(fits));
+
+    [Test]
+    public void TracksTellWhatBecameOfAMolecule()
+    {
+        static Track Of(params int[] counts) => new("X", counts.Select((c, k) => (100L * k, c)).ToList());
+        var dying = Of(0, 0, 8, 9, 4, 1, 0, 0, 0, 0, 0);
+        Assert.That((dying.First, dying.Alive, dying.Gone, dying.Lowest, dying.Highest), Is.EqualTo(((long?)200, false, (long?)500, 0, 1)));
+        Assert.That(dying.Mean, Is.EqualTo(1.0 / 6));
+        Assert.That((Of(0, 0, 0).First, Of(0, 0, 0).Gone, Of(0, 0, 0).Alive), Is.EqualTo(((long?)null, (long?)null, false)));
+        Assert.That(Of(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0).Alive, Is.True, "hidden for a moment, but not gone");
+    }
+
+    [Test]
+    public void SweepsTrackMolecules()
+    {
+        string folder = Path.Combine(root, "tracks");
+        var runs = Sweep.Run(Pairs, Sweep.Grid(["rules.0=A0+A0 -> A1-A1 @0.1,off", "output.metricsEvery=500"]), 2, folder, false, 4, track: ["AA", "?B", "QQ"]);
+        Assert.That(runs[0].Tracks.Select(t => t.Counts.Select(c => c.step)), Is.All.EqualTo(new long[] { 0, 500, 1000, 1500, 2000 }));
+        Assert.That(runs[0].Tracks[0].Counts[^1].count, Is.EqualTo(runs[0].Summary!.MostCommon.Single(m => m.Species == "AA").Count));
+        Assert.That(runs[0].Tracks[1].Mean, Is.EqualTo(3));
+        Assert.That(runs[0].Tracks[2].First, Is.Null);
+        Assert.That(runs[2].Tracks[0].Highest, Is.Zero, "without the rule for pairs");
+
+        var table = Sweep.TrackTable(runs).TrimEnd().Split('\n');
+        Assert.That((table.Length, table[0], table[1]), Is.EqualTo((1 + 4 * 5, "variant,seed,step,AA,?B,QQ", "1,1,0,0,3,0")));
+        foreach (string text in new[] { Sweep.RunTable(runs), Sweep.VariantTable(runs) })
+            Assert.That(text.TrimEnd().Split('\n').Select(l => l.Split(',').Length).Distinct().Count(), Is.EqualTo(1), "every line has all columns");
+        Assert.That(Sweep.VariantTable(runs).Split('\n')[0], Does.EndWith("runsWithAA,runsWith?B,runsWithQQ"));
+    }
+
     [Test]
     public void AFailedRunDoesNotStopTheSweep()
     {
-        var runs = Sweep.Run(Pairs, Sweep.Grid(["elements.A.count=10,2000000000"]), 1, Path.Combine(root, "failed"), false, 2);
+        var runs = Sweep.Run(Pairs, Sweep.Grid(["elements.A.count=10,2000000000"]), 1, Path.Combine(root, "failed"), false, 2, track: ["AA"]);
         Assert.That(runs[0].Error, Is.Null);
         Assert.That(runs[1].Error, Is.Not.Null.And.Not.Empty);
         Assert.That(Sweep.RunTable(runs) + Sweep.VariantTable(runs), Does.Contain(runs[1].Variant.Label));
+        var columns = Sweep.RunTable(runs).TrimEnd().Split('\n').Select(l => System.Text.RegularExpressions.Regex.Replace(l, "\"[^\"]*\"", "").Split(',').Length).ToList();
+        Assert.That(columns, Is.All.EqualTo(columns[0]), "a failed run leaves its cells empty");
         Assert.Throws<RecipeException>(() => Sweep.Run(Pairs, Sweep.Grid(["physics.temprature=1"]), 1, Path.Combine(root, "wrong"), false, 1), "mistakes are found before anything runs");
         Assert.That(Directory.Exists(Path.Combine(root, "wrong")), Is.False);
         Assert.That(Assert.Throws<RecipeException>(() => Sweep.Check(Pairs, Sweep.Grid(["rules.0=A0 -> A1,A0 -> Q1"])))!.Message, Does.StartWith("rules.0=A0 -> Q1:"));

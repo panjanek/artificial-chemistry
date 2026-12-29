@@ -1,0 +1,296 @@
+using System.Numerics;
+using NUnit.Framework;
+
+namespace ChemLab.Tests;
+
+/// <summary>Closed compartments, cells over time, and the rules by which they divide.</summary>
+[Parallelizable(ParallelScope.All)]
+public class CellTests
+{
+    /// <summary>A picture made of atoms: corners, their elements and states, and bonds between them.</summary>
+    sealed class Drawing
+    {
+        readonly List<Vector3> at = [];
+        readonly List<(int element, int state)> atoms = [];
+        readonly List<(int, int)> bonds = [];
+
+        public int Atom(int element, int state, float x, float y)
+        {
+            at.Add(new(x, y, 0));
+            atoms.Add((element, state));
+            return at.Count - 1;
+        }
+
+        public Drawing Bond(int i, int j)
+        {
+            bonds.Add((i, j));
+            return this;
+        }
+
+        public Drawing Cut(int i, int j)
+        {
+            Assert.That(bonds.Remove((i, j)));
+            return this;
+        }
+
+        /// <summary>A ring of the first element with sides of length 1. Its atoms are numbered in order.</summary>
+        public Drawing Ring(int size, float x = 0, float y = 0)
+        {
+            int first = at.Count;
+            float radius = 0.5f / MathF.Sin(MathF.PI / size);
+            for (int k = 0; k < size; k++) Atom(0, 1, x + radius * MathF.Cos(MathF.Tau * k / size), y + radius * MathF.Sin(MathF.Tau * k / size));
+            for (int k = 0; k < size; k++) Bond(first + k, first + (k + 1) % size);
+            return this;
+        }
+
+        public Drawing Pair(int elementA, int elementB, float x, float y) => Bond(Atom(elementA, 1, x - 0.5f, y), Atom(elementB, 1, x + 0.5f, y));
+
+        /// <summary>Puts two atoms into state 2.</summary>
+        public Drawing Touching(int i, int j)
+        {
+            foreach (int k in new[] { i, j }) atoms[k] = (atoms[k].element, 2);
+            return this;
+        }
+
+        public Engine Place(Recipe recipe)
+        {
+            var centre = at.Aggregate(Vector3.Zero, (a, p) => a + p) / at.Count;
+            return new Engine(recipe, 1, [new Specimen("", "", [.. atoms.Select(a => a.element)], [.. atoms.Select(a => a.state)], [.. at.Select(p => p - centre)], [.. bonds])]);
+        }
+
+        public (List<Compartment> compartments, CellRecord cells) Look(int seed = 1, int box = 40)
+        {
+            using var e = Place(Recipe.Parse($$"""{ "seed": {{seed}}, "space": { "size": [{{box}}, {{box}}] }, "elements": { "M": { "maxBonds": 4, "state": 1 }, "A": { } } }"""));
+            var analysis = new MoleculeAnalysis(e);
+            var cells = new CellRecord();
+            cells.Update(e, analysis);
+            return (Compartments.Find(e, analysis), cells);
+        }
+    }
+
+    static double AreaOf(int sides) => sides / (4 * Math.Tan(Math.PI / sides));
+
+    [Test]
+    public void AClosedRingIsACell([Range(1, 12)] int seed)
+    {
+        // The box is only a little wider than the ring, which therefore crosses its edges for most seeds.
+        var (found, cells) = new Drawing().Ring(24).Pair(1, 1, 0, 1).Pair(1, 1, 0, -1).Look(seed, box: 12);
+        var c = found.Single();
+        Assert.That((c.Wall.Length, c.In, c.Molecules), Is.EqualTo((24, -1, 2)));
+        Assert.That(c.Area, Is.EqualTo(AreaOf(24)).Within(0.01));
+        Assert.That(cells.Cells.Single(), Is.EqualTo(new Cell(0, 1, 0, 0, 24, Math.Round(AreaOf(24), 1), 2, "AA x2", "0")));
+    }
+
+    [Test]
+    public void ATornRingIsNoCell() => Assert.That(new Drawing().Ring(24).Cut(5, 6).Pair(1, 1, 0, 0).Look().compartments, Is.Empty);
+
+    [Test]
+    public void MoleculesOutsideAreNotCounted() => Assert.That(new Drawing().Ring(24).Pair(1, 1, 7, 0).Look().compartments.Single().Molecules, Is.Zero);
+
+    [Test]
+    public void SmallLoopsAreNoCells() => Assert.That(new Drawing().Ring(Compartments.SmallestWall - 1).Look().compartments, Is.Empty);
+
+    [Test]
+    public void APinchedRingIsOneCellWithTwoCompartments()
+    {
+        var (found, cells) = Pinched(left: true, right: false, atRest: true).Look();
+        Assert.That(found.Select(c => (c.Wall.Length, c.Molecules)), Is.EquivalentTo(new[] { (18, 1), (14, 0) }));
+        Assert.That(cells.Cells.Single().Wall, Is.EqualTo(32));
+        Assert.That(cells.Cells.Single().Area, Is.EqualTo(AreaOf(18) + AreaOf(14)).Within(0.5));
+    }
+
+    /// <summary>A lobe that has become too small to be a cell of its own still belongs to its cell, and connects its other parts.</summary>
+    [Test]
+    public void ASmallLobeIsPartOfItsCell()
+    {
+        var (found, cells) = Pinched(left: false, right: false, atRest: true, sides: (18, 8)).Look();
+        Assert.That(found.Select(c => c.Wall.Length), Is.EquivalentTo(new[] { 18, 8 }));
+        Assert.That(cells.Cells.Single().Wall, Is.EqualTo(26));
+    }
+
+    [Test]
+    public void CellsCanLieInCells()
+    {
+        var (found, cells) = new Drawing().Ring(50).Ring(16, 2).Pair(1, 1, 2, 0).Pair(1, 1, -4, 0).Look();
+        Assert.That(found, Has.Count.EqualTo(2));
+        var outer = cells.Cells.Single(c => c.Wall == 50);
+        var inner = cells.Cells.Single(c => c.Wall == 16);
+        Assert.That((outer.In, inner.In), Is.EqualTo((0, outer.Id)));
+        Assert.That((outer.Molecules, inner.Molecules), Is.EqualTo((1, 1)), "each counts what lies directly in it");
+    }
+
+    /// <summary>
+    /// Two neighbours stick together for a while. In between they look like a single pinched cell, but it is not a division when
+    /// they come apart. The record can be interrupted at any moment.
+    /// </summary>
+    [Test]
+    public void NeighboursThatStickTogetherAreStillTwoCells([Values] bool interrupted)
+    {
+        var d = new Drawing().Ring(24).Ring(20, 8.1f);
+        using var e = d.Touching(0, 34).Place(Recipe.Parse("""
+            { "space": { "size": [40, 40] }, "elements": { "M": { "maxBonds": 4 } }, "rules": [ "M2+M2 -> M3-M3", "M3-M3 -> M4+M4 @0.05" ] }
+            """));
+        var history = new List<Cell>();
+        var cells = new CellRecord();
+        bool joined = false;
+        for (int k = 0; k < 400 && e.Fired[1] == 0; k++)
+        {
+            history.AddRange(cells.Update(e, new MoleculeAnalysis(e)));
+            joined |= new MoleculeAnalysis(e).Molecules == 1;
+            Assert.That(cells.Cells.Select(c => (c.Id, c.Mother, c.Wall)), Is.EquivalentTo(new[] { (1, 0, 24), (2, 0, 20) }));
+            if (interrupted) cells = CellRecord.Continue(history, e);
+            e.Run(5);
+        }
+        cells.Update(e, new MoleculeAnalysis(e));
+        Assert.That((joined, e.Fired[1], cells.Divisions, cells.Cells.Count), Is.EqualTo((true, 1, 0, 2)));
+    }
+
+    [Test]
+    public void ASmallRingThatSticksToACellIsNoCell()
+    {
+        using var e = new Drawing().Ring(24).Ring(6, 0.5f / MathF.Sin(MathF.PI / 24) + 2).Touching(0, 27).Place(Recipe.Parse("""
+            { "space": { "size": [40, 40] }, "elements": { "M": { "maxBonds": 4 } }, "rules": [ "M2+M2 -> M3-M3" ] }
+            """));
+        var cells = new CellRecord();
+        cells.Update(e, new MoleculeAnalysis(e));
+        for (int k = 0; k < 400 && e.Fired[0] == 0; k++) e.Run(5);
+        var analysis = new MoleculeAnalysis(e);
+        cells.Update(e, analysis);
+        Assert.That((analysis.Molecules, Compartments.Find(e, analysis).Count), Is.EqualTo((1, 2)));
+        Assert.That((cells.Cells.Single().Id, cells.Cells.Single().Wall), Is.EqualTo((1, 24)));
+    }
+
+    /// <summary>Three cells in a triangle stick together and enclose a gap with a molecule in it. The gap is not a cell.</summary>
+    [Test]
+    public void TheGapBetweenCellsIsNoCell()
+    {
+        const int size = 48;
+        float radius = 0.5f / MathF.Sin(MathF.PI / size), side = 2 * radius + 1;
+        // Seen from the middle of the first one, the other two lie at 0 and 60 degrees, so that all three touch at an atom.
+        var d = new Drawing().Ring(size).Ring(size, side).Ring(size, side / 2, side * MathF.Sqrt(3) / 2);
+        d.Touching(0, size + 24).Touching(8, 2 * size + 32).Touching(size + 16, 2 * size + 40).Pair(1, 1, side / 2, side * MathF.Sqrt(3) / 6);
+        using var e = d.Place(Recipe.Parse("""
+            { "space": { "size": [60, 60] }, "elements": { "M": { "maxBonds": 4 }, "A": { } }, "rules": [ "M2+M2 -> M3-M3" ] }
+            """));
+        var cells = new CellRecord();
+        for (int k = 0; k < 400 && e.Fired[0] < 3; k++)
+        {
+            cells.Update(e, new MoleculeAnalysis(e));
+            e.Run(5);
+        }
+        var analysis = new MoleculeAnalysis(e);
+        cells.Update(e, analysis);
+        Assert.That(Compartments.Find(e, analysis).Select(c => c.Molecules), Is.EquivalentTo(new[] { 0, 0, 0, 1 }));
+        Assert.That(cells.Cells.Select(c => (c.Id, c.Mother, c.Wall, c.Molecules)), Is.EquivalentTo(new[] { (1, 0, size, 0), (2, 0, size, 0), (3, 0, size, 0) }));
+    }
+
+    /// <summary>
+    /// Two rounded parts, joined at the narrow place between them by two bonds side by side, as the rules of recipe 15 make them.
+    /// The parts have different sizes, so that it is clear which one is the mother. At rest, no atom is in a joint's state.
+    /// </summary>
+    static Drawing Pinched(bool left, bool right, bool atRest = false, (int left, int right)? sides = null)
+    {
+        var d = new Drawing();
+        int[] Part(int size, int direction, int joint)
+        {
+            float apothem = 0.5f / MathF.Tan(MathF.PI / size), radius = 0.5f / MathF.Sin(MathF.PI / size);
+            var atoms = Enumerable.Range(0, size).Select(k =>
+            {
+                float angle = MathF.Tau * (k + 0.5f) / size; // the first and the last one are at the joint
+                return d.Atom(0, !atRest && (k == 0 || k == size - 1) ? joint : 1, direction * (0.5f + apothem - radius * MathF.Cos(angle)), radius * MathF.Sin(angle));
+            }).ToArray();
+            for (int k = 0; k < size; k++) d.Bond(atoms[k], atoms[(k + 1) % size]);
+            return atoms;
+        }
+        var (a, b) = (Part(sides?.left ?? 18, -1, 25), Part(sides?.right ?? 14, 1, 24));
+        d.Bond(a[0], b[0]).Bond(a[^1], b[^1]);
+        int s = atRest ? 1 : 2; // the recipe's S, or A in a recipe that has nothing else
+        if (left) d.Pair(1, s, -2.5f, 0);
+        if (right) d.Pair(s, 1, 2.5f, 0);
+        return d;
+    }
+
+    [TestCase(true, true, true)]
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(false, false, false)]
+    public void ACellDividesOnlyWithAGenomeOnBothSides(bool left, bool right, bool divides)
+    {
+        // The rules of recipe 15 without those that open the joint again. S is what they look for.
+        var recipe = Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "15-dividing-cells.json"),
+            ["molecules=[]", "rules.29=off", "rules.30=off", .. "MBSEF".Select(e => $"elements.{e}.count=0")]);
+        using var e = Pinched(left, right).Place(recipe);
+        var cells = new CellRecord();
+        for (int k = 0; k < 60 && cells.Divisions == 0; k++)
+        {
+            cells.Update(e, new MoleculeAnalysis(e));
+            e.Run(500);
+        }
+        Assert.That((cells.Divisions, cells.Complete), Is.EqualTo(divides ? (1, 1) : (0, 0)));
+        if (!divides) return;
+        Assert.That(cells.Cells.Select(c => (c.Id, c.Mother, c.Wall, c.Molecules)), Is.EquivalentTo(new[] { (1, 0, 18, 1), (2, 1, 14, 1) }), "the larger part keeps the number");
+        var walls = Enumerable.Range(0, e.AtomCount).Where(i => e.ElementOf(i) == 0).ToList();
+        Assert.That(walls.Select(e.BondCount), Is.All.EqualTo(2), "both walls are closed and have no joints left");
+    }
+
+    [Test]
+    public void TwoAtomsOfOneCornerDoNotJoin()
+    {
+        // A wall folded so sharply that its atoms 0 and 3 touch, with an S next to both.
+        using var e = new Engine(Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "15-dividing-cells.json"), ["molecules=[]", .. "MBSEF".Select(x => $"elements.{x}.count=0")]), 1,
+            [new Specimen("", "", [0, 0, 0, 0, 2], [1, 1, 1, 1, 1], [new(0, 0, 0), new(0, 1, 0), new(1, 1, 0), new(1, 0, 0), new(0.5f, -0.87f, 0)], [(0, 1), (1, 2), (2, 3)])]);
+        e.Run(5);
+        Assert.That(e.Fired[16], Is.Zero);
+    }
+
+    [Test]
+    public void AGenomeGrowsItsCellAndLetsItDivide()
+    {
+        using var e = new Engine(Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "15-dividing-cells.json"), ["seed=3"]));
+        var cells = new CellRecord();
+        for (int k = 0; k < 75 && cells.Divisions == 0; k++)
+        {
+            cells.Update(e, new MoleculeAnalysis(e));
+            e.Run(2000);
+        }
+        Assert.That((cells.Divisions, cells.Complete), Is.EqualTo((1, 1)));
+        Assert.That(cells.Cells.Sum(c => c.Wall), Is.GreaterThan(600), "from 60");
+        Assert.That(cells.Cells.Select(c => c.Contents), Is.All.Contains("EBSF"));
+    }
+
+    [Test]
+    public void TheNucleusStaysInItsCell()
+    {
+        using var e = new Engine(Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "16-nucleus.json")));
+        e.Run(40_000);
+        var cells = new CellRecord();
+        cells.Update(e, new MoleculeAnalysis(e));
+        var outer = cells.Cells.Single(c => c.In == 0);
+        var nuclei = cells.Cells.Where(c => c.In == outer.Id).ToList();
+        Assert.That(nuclei, Is.Not.Empty);
+        Assert.That(outer.Wall, Is.GreaterThan(150), "from 90");
+        Assert.That(nuclei.Sum(c => c.Wall), Is.GreaterThan(100), "from 60");
+        Assert.That(outer.Molecules, Is.Zero, "all strands are in a nucleus");
+        Assert.That(nuclei.Sum(c => c.Molecules), Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void MoleculesCanBePlacedInRingsInRings()
+    {
+        var recipe = Recipe.Parse("""
+            { "space": { "size": [60, 60] }, "elements": { "M": { "count": 50 }, "K": { }, "A": { } },
+              "molecules": [ { "ring": "M1", "size": 80, "count": 2, "inside": [ "A1-A2", { "ring": "K1", "size": 20, "count": 2, "inside": [ { "structure": "A1-A1", "count": 3 } ] } ] } ] }
+            """);
+        using var e = new Engine(recipe, 1);
+        var cells = new CellRecord();
+        cells.Update(e, new MoleculeAnalysis(e));
+        var outer = cells.Cells.Where(c => c.In == 0).ToList();
+        Assert.That(outer.Select(c => (c.Wall, c.Molecules)), Is.EqualTo(new[] { (80, 1), (80, 1) }));
+        foreach (var o in outer) Assert.That(cells.Cells.Where(c => c.In == o.Id).Select(c => (c.Wall, c.Contents)), Is.EqualTo(new[] { (20, "AA x3"), (20, "AA x3") }));
+    }
+
+    [Test]
+    public void OnlyRingsHaveAnInside() => Assert.That(Assert.Throws<RecipeException>(() => Recipe.Parse("""
+        { "elements": { "A": { } }, "molecules": [ { "ring": "A1", "size": 40, "inside": [ { "structure": "A1-A1", "inside": [ "A1-A1" ] } ] } ] }
+        """))!.Message, Does.Contain("only a ring"));
+}

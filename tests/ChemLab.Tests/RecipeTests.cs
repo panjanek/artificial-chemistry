@@ -71,6 +71,21 @@ public class RecipeTests
     [TestCase("a:A1-A1 + B0 -> a:A1-B1-A1", "each has its own")]
     [TestCase("a:A1-b:A1 + c:B0 -> a:A1-c:B1-a:A1", "same names on both sides")]
     [TestCase("a:A1-b:A1 + c:B0 -> a:A1-b:B1-c:A1", "keep their element")]
+    [TestCase("A{} -> A0", "cannot read the states")]
+    [TestCase("A{5-1} -> A0", "cannot read the states")]
+    [TestCase("A{1-2-3} -> A0", "cannot read the states")]
+    [TestCase("A{1-300} -> A0", "states go up to")]
+    [TestCase("A1 -> A{1,2}", "single state")]
+    [TestCase("A* + B* -> A*+B*", "changes nothing")]
+    [TestCase("x1-y1 -> x0+y0 where x likes y", "cannot read the condition 'x likes y'")]
+    [TestCase("x1-y1 -> x0+y0 where x in A Q", "unknown element 'Q'")]
+    [TestCase("A1 + B1 -> A1-B1 where a !~ b", "needs the names of two atoms")]
+    [TestCase("a:A1-b:B1 -> a:A1+b:B1 where a !~ b", "can never be true")]
+    [TestCase("a:A1 + b:B1 -> a:A1-b:B1 where a + b", "the first and the third atom")]
+    [TestCase("x1-y1 -> x0+y0 where z in A", "'z' has a condition")]
+    [TestCase("x1-x2 -> x0+x0 where x in A and x != A", "no element meets")]
+    [TestCase("x1-y1 -> x0+y0 where x in A where y in B", "more than one 'where'")]
+    [TestCase("A{0-200}-B{0-200}-Na{0-200} -> A0+B0+Na0", "more than the")]
     public void RuleMistakesNameTheRule(string rule, string expected) =>
         Assert.That(Message(() => WithRules("A0 + B0 -> A1-B1", rule)), Does.Contain("rule 2").And.Contain(expected));
 
@@ -82,6 +97,8 @@ public class RecipeTests
         Assert.That((r.Elements["A"].Count, r.Physics.Temperature, r.Attraction[0].Range, r.Name), Is.EqualTo((9, 0.5f, 2f, "test")));
         Assert.That(Message(() => Recipe.Parse(json, ["attraction.4.range=2"])), Does.Contain("attraction.4.range"));
         Assert.That(Message(() => Recipe.Parse(json, ["physics.temprature=2"])), Does.Contain("temprature"));
+        var rules = WithRules("A0 -> A1").ToJson();
+        Assert.That(Recipe.Parse(rules, ["rules.+=A1 -> A2", "rules.0=off"]).Rules, Is.EqualTo(new[] { "off", "A1 -> A2" }));
     }
 
     static List<string> Reactions(RuleSet set, Relation relation)
@@ -117,6 +134,53 @@ public class RecipeTests
         var all = Reactions(new RuleSet(WithRules("x9-y9 -> x8+y8 @0.5")), Relation.Bonded);
         Assert.That(all, Is.Unique);
         Assert.That(all, Has.Count.EqualTo(9));
+    }
+
+    // ---------------------------------------------------------------- state sets and conditions
+
+    [Test]
+    public void OneRuleWithStateSetsReplacesMany()
+    {
+        // This one puts the states 0 to 4 into the table.
+        const string top = "A4 -> A0";
+        var expected = Reactions(new RuleSet(WithRules([top, .. Enumerable.Range(0, 5).Select(k => $"x3-y{k} -> x3+y1")])), Relation.Bonded);
+        Assert.That(expected, Has.Count.GreaterThan(50));
+        foreach (string rule in new[] { "x3-y* -> x3+y1", "x3-y{0-4} -> x3+y1", "x3 - y{0, 2-3, 1,4} -> x*+y1" })
+            Assert.That(Reactions(new RuleSet(WithRules(top, rule)), Relation.Bonded), Is.EquivalentTo(expected), rule);
+    }
+
+    [Test]
+    public void AStarOnTheRightKeepsTheState() =>
+        Assert.That(Reactions(new RuleSet(WithRules("A{1,2} + B3 -> A*-B*")), Relation.Apart), Is.EquivalentTo(new[] { "A1 B3 A1 B3", "A2 B3 A2 B3", "B3 A1 B3 A1", "B3 A2 B3 A2" }));
+
+    [Test]
+    public void StateSetsSkipAtomsThatWouldNotChange()
+    {
+        var set = new RuleSet(WithRules("A* -> A0 @0.5", "B2 -> B2"));
+        Assert.That(set.SingleEntries.Select(e => (e.Source, set.SpeciesName(e.NewA))), Is.EquivalentTo(new[] { (0, "A0"), (0, "A0"), (1, "B2") }), "from A1 and A2, but not from A0; a rule that names its states is taken literally");
+    }
+
+    [Test]
+    public void StateSetsWorkInThreeAtomRules() =>
+        Assert.That(Triples("A{1-2}-B1 + Na0 -> A*+B2-Na3"), Has.Count.EqualTo(4).And.Member("A2-B1+Na0 A2 B2 Na3 bc"));
+
+    [Test]
+    public void ConditionsLimitTheElements()
+    {
+        static List<string> Pairs(string rule) => Reactions(new RuleSet(WithRules(rule)), Relation.Apart);
+        Assert.That(Pairs("x1 + y0 -> x2-y3 @0.5 where x y in A B and x != y"), Is.EquivalentTo(new[] { "A1 B0 A2 B3", "B1 A0 B2 A3", "B0 A1 B3 A2", "A0 B1 A3 B2" }));
+        Assert.That(Pairs("x1 + y0 -> x2-y3 where x, y in A, B and x != y"), Is.EquivalentTo(Pairs("x1 + y0 -> x2-y3 where x y in A B and x != y")), "with commas as well");
+        Assert.That(Pairs("x1 + B0 -> x2-B3 where x != A and x != Na"), Is.EquivalentTo(Pairs("B1 + B0 -> B2-B3")));
+        Assert.That(Triples("x1-y1-z1 -> x0+y0+z0 where x z in A and y in B Na"), Is.EquivalentTo(Triples("A1-B1-A1 -> A0+B0+A0", "A1-Na1-A1 -> A0+Na0+A0")));
+    }
+
+    [Test]
+    public void RulesCanBeSwitchedOff()
+    {
+        var recipe = WithRules("A0 + B0 -> A1-B1", "off", "A7 -> A0");
+        Assert.That(new RuleSet(recipe).Rules.Select(r => r.Number), Is.EqualTo(new[] { 1, 3 }));
+        Assert.That(new RecipeCheck(recipe).Warnings.Single(), Does.StartWith("rule 3 'A7 -> A0'"), "the others keep their numbers");
+        Assert.That(Message(() => WithRules("off", "A0 -> B0")), Does.Contain("rule 2"));
     }
 
     static List<string> Triples(params string[] rules)

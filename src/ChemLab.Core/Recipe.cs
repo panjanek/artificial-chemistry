@@ -42,7 +42,7 @@ public sealed class Recipe
         return Parse(File.ReadAllText(path), overrides);
     }
 
-    /// <param name="overrides">Entries like "physics.temperature=1.2" or "elements.A.count=500".</param>
+    /// <param name="overrides">Entries like "physics.temperature=1.2" or "elements.A.count=500". "rules.+=..." adds to a list.</param>
     public static Recipe Parse(string text, IEnumerable<string>? overrides = null)
     {
         try
@@ -73,7 +73,9 @@ public sealed class Recipe
         try
         {
             foreach (var key in path[..^1]) node = node is JsonArray a ? a[int.Parse(key)]! : node[key] ??= new JsonObject();
-            if (node is JsonArray list) list[int.Parse(path[^1])] = value; else node[path[^1]] = value;
+            if (node is JsonArray list && path[^1] == "+") list.Add(value);
+            else if (node is JsonArray array) array[int.Parse(path[^1])] = value;
+            else node[path[^1]] = value;
         }
         catch (Exception e) when (e is FormatException or ArgumentOutOfRangeException or InvalidOperationException)
         {
@@ -114,12 +116,15 @@ public sealed class Recipe
             Require(a.Between.Length == 2 && a.Between.All(Elements.ContainsKey), $"attraction.between must name two known elements, got [{string.Join(", ", a.Between)}]");
             Require(a.Strength is >= 0 and < 1000 && a.Range is > 0 and <= 10, "attraction needs a strength of 0 or more and a range above 0 and at most 10");
         }
-        foreach (var m in Molecules)
+        void CheckMolecule(MoleculeSettings m)
         {
             Require(m.Count >= 0, "molecules.count must not be negative");
             Require((m.Structure is null) != (m.Ring is null), "each molecule needs either 'structure' or 'ring'");
             if (m.Ring is not null) Require(m.Size >= 3, "a ring needs a size of at least 3");
+            else Require(m.Inside.Length == 0, "only a ring can have something 'inside'");
+            foreach (var inner in m.Inside) CheckMolecule(inner);
         }
+        foreach (var m in Molecules) CheckMolecule(m);
         Require(Reactions.Radius is > 0 and <= 5, "reactions.radius must be above 0 and at most 5");
         Require(Reactions.Every >= 1, "reactions.every must be at least 1");
         Require(Environment.Mutation is >= 0 and <= 1, "environment.mutation is a probability between 0 and 1");
@@ -187,10 +192,15 @@ public sealed class MoleculeSettings
     /// <summary>A closed ring made of 'size' copies of this atom, such as "M1".</summary>
     public string? Ring { get; set; }
     public int Size { get; set; }
-    /// <summary>Chains placed inside the ring.</summary>
-    public string[] Inside { get; set; } = [];
+    /// <summary>Molecules placed inside the ring: chains such as "E8-A1-F1", or objects like this one, so that rings can lie in rings.</summary>
+    [JsonConverter(typeof(InsideConverter))]
+    public MoleculeSettings[] Inside { get; set; } = [];
     public int Count { get; set; } = 1;
 
+    /// <summary>What lies inside, with every molecule repeated as often as its count says.</summary>
+    internal IEnumerable<MoleculeSettings> Contents => Inside.SelectMany(m => Enumerable.Repeat(m, m.Count));
+
+    /// <summary>The atoms of the ring or chain, followed by those of everything inside.</summary>
     internal (int element, int state)[][] Atoms(Recipe recipe)
     {
         var names = recipe.Elements.Keys.ToList();
@@ -209,10 +219,31 @@ public sealed class MoleculeSettings
             var atom = Chain(Ring);
             if (atom.Length != 1) throw new RecipeException($"ring '{Ring}' must name a single atom such as M1");
             parts.Add(Enumerable.Repeat(atom[0], Size).ToArray());
-            parts.AddRange(Inside.Select(Chain));
+            foreach (var m in Contents) parts.AddRange(m.Atoms(recipe));
         }
         else parts.Add(Chain(Structure!));
         return parts.ToArray();
+    }
+}
+
+/// <summary>Writes a single chain as plain text, and everything else as an object.</summary>
+sealed class InsideConverter : JsonConverter<MoleculeSettings[]>
+{
+    public override MoleculeSettings[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException("'inside' must be a list");
+        var list = new List<MoleculeSettings>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            list.Add(reader.TokenType == JsonTokenType.String ? new MoleculeSettings { Structure = reader.GetString() } : JsonSerializer.Deserialize<MoleculeSettings>(ref reader, options)!);
+        return [.. list];
+    }
+
+    public override void Write(Utf8JsonWriter writer, MoleculeSettings[] value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var m in value)
+            if (m is { Structure: { } chain, Count: 1, Inside: [] }) writer.WriteStringValue(chain); else JsonSerializer.Serialize(writer, m, options);
+        writer.WriteEndArray();
     }
 }
 

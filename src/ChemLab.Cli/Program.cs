@@ -30,7 +30,11 @@ const string Help = """
 
     Options for sweep; also --set, --steps, --force, --quiet and --out as above
       --vary <path>=<list> values such as physics.temperature=0.8,1,1.2 or 0.8..1.4:4 (four values)
-                           or 0.001..1:4log; several --vary options are combined with each other
+                           or 0.001..1:4log; several --vary options are combined with each other,
+                           but entries in one option, joined by ';', change together: a=1,2;b=5,6
+      --variant "<name>: <path>=<value>; <path>=<value>"
+                           add one variant with several changes; for a rule, the value 'off' removes it
+      --track <list>       count these molecules throughout, e.g. EBF,EGF or E*F (* any atoms, ? one)
       --controls           add the recipe without each of its rules and without its starting molecules
       --seeds <n>          runs per variant (default: 4)
       --parallel <n>       runs at the same time (default: three quarters of the processor's threads)
@@ -39,6 +43,9 @@ const string Help = """
     Options for growth
       --molecule <name>    test this one, as named in species.csv; default: the most copied and most common
       --candidates <n>     how many to choose (default: 4)
+      --with <name>        place this molecule in the soup as well, as many as in the run, or e.g. "EBF x50";
+                           default: none, but a copied molecule that does not multiply alone
+                           is tested again together with the other copied ones
       --at <step>          take the molecules from this moment (default: the end)
       --copies <n>         molecules placed in a fresh soup (default: 4)
       --seeds <n>          trials per molecule (default: 3)
@@ -148,6 +155,7 @@ static void Print(RunFolder folder, Summary s)
     if (s.MostCommon.Count > 0) Console.WriteLine("  " + string.Join("  ", s.MostCommon.Take(6).Select(m => $"{m.Species} x{m.Count}")));
     if (s.Copied.Where(c => c.Generations >= 2).Take(4).ToList() is { Count: > 0 } copied)
         Console.WriteLine("  copied from parent to child: " + string.Join(", ", copied.Select(c => $"{c.Species} {c.Copies} times over {c.Generations} generations")));
+    if (s.Cells > 0 || s.Divisions > 0) Console.WriteLine($"  {s.Cells} closed cells, {s.Divisions} divisions, {s.CompleteDivisions} of them with molecules on both sides");
     foreach (var w in s.Warnings) Console.WriteLine("  warning: " + w);
     Console.WriteLine($"  saved in {folder.Path}");
 }

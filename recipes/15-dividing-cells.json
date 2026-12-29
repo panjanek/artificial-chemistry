@@ -1,0 +1,58 @@
+{
+  "name": "dividing-cells",
+  "description": "The genome EBSF makes its own membrane (B) and lets it divide (S), but only where a genome is on both sides.",
+  "steps": 300000,
+  "space": {
+    "dim": 2,
+    "size": [60, 60]
+  },
+  "physics": { "stiffness": 25, "freeRepulsion": 0.1 },
+  "elements": {
+    "M": { "count": 1300, "color": "#64748b" },
+    "B": { "count": 300, "color": "#38bdf8" },
+    "S": { "count": 300, "color": "#34d399" },
+    "E": { "count": 300, "color": "#8b7cf6" },
+    "F": { "count": 300, "color": "#e2e8f0" }
+  },
+  "molecules": [
+    { "ring": "M1", "size": 60, "inside": [{ "structure": "E8-B1-S1-F1", "count": 8 }] }
+  ],
+  "attraction": [
+    { "between": ["M", "S"], "strength": 1, "range": 0.5 }
+  ],
+  "reactions": { "radius": 1.25 },
+  "rules": [
+    "E8+E0 -> E4-E3 @0.03",
+    "x4-y1 -> x2-y5",
+    "x5+x0 -> x7-x6",
+    "x7-x6 -> x5+x0 @0.01",
+    "x3~y6 -> x2-y3",
+    "x7-y3 -> x4-y3",
+    "F4-F3 -> F8+F8",
+    "x2-y8 -> x9-y1",
+    "x9-y9 -> x8+y8",
+    "F1 -> F10 @0.0001",
+    "x10-y* -> x10+y10",
+    "x10 -> x0 @0.02",
+    "B1 + M0 -> B1 + M12 @0.02",
+    "M12 -> M0 @0.0005",
+    "a:M1-b:M1 + c:M12 -> a:M1-c:M1-b:M1 @0.1",
+    "a:M1-b:M1-c:M1 -> a:M1-c:M1 + b:M0 @0.1",
+    "a:M1 + b:S1 + c:M1 -> a:M21-c:M21 + b:S1 @0.5 where a !~ c",
+    "M{21-27}-M1 -> M*-M20",
+    "a:M1-b:M20-c:M{1,20} -> a:M1-b:M1-c:M* @0.05",
+    "a:M21-b:M20-c:M{1,20} -> a:M22-b:M23-c:M20 @0.1",
+    "M{22,25,26}-M23 -> M21-M20 @0.1",
+    "M23 ~ M23 -> M24-M24",
+    "M22-M{24,27} -> M25-M*",
+    "a:M25-b:M25 + c:S1 -> a:M26-b:M26 + c:S1 where a + c",
+    "a:M24-b:M24 + c:S1 -> a:M27-b:M27 + c:S1 where a + c",
+    "M26-M26 -> M25-M25 @0.003",
+    "M27-M27 -> M24-M24 @0.003",
+    "M26-M27 -> M28+M28",
+    "M28-M28 -> M1-M1",
+    "M21-M21 -> M1+M1 @0.005",
+    "M{24,27}-M{24,27} -> M23+M23 @0.0005"
+  ],
+  "output": { "metricsEvery": 1000, "speciesLimit": 60 }
+}

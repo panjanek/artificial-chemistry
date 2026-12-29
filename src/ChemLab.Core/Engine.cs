@@ -204,6 +204,30 @@ public sealed unsafe partial class Engine : IDisposable
                 if (k > 0) Link(n - 2, n - 1);
             }
         }
+        float Radius(int size) => size * Recipe.Physics.BondLength / MathF.Tau;
+        void Ring(MoleculeSettings molecule, Vector3 centre)
+        {
+            var ring = molecule.Atoms(Recipe)[0];
+            int first = n;
+            for (int k = 0; k < ring.Length; k++)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * k / ring.Length);
+                Put(centre + new Vector3(cos, sin, 0) * Radius(ring.Length), ring[k].element, ring[k].state);
+                if (k > 0) Link(n - 2, n - 1);
+            }
+            Link(n - 1, first);
+            // The contents are stacked in rows. A chain takes one of them, and a ring as many as it needs.
+            int Rows(MoleculeSettings m) => m.Ring is null ? 1 : (int)MathF.Ceiling((2 * Radius(m.Size) + 1) / 1.5f);
+            int all = molecule.Contents.Sum(Rows), above = 0;
+            foreach (var m in molecule.Contents)
+            {
+                var atoms = m.Atoms(Recipe)[0];
+                float height = 1.5f * (above + (Rows(m) + 1) / 2f - (all + 1) / 2f);
+                if (m.Ring is null) Chain(atoms, centre + new Vector3(-atoms.Length / 2f, height, 0), Vector3.UnitX);
+                else Ring(m, centre + new Vector3(0, height, 0));
+                above += Rows(m);
+            }
+        }
         Vector3 Anywhere() => new(random.Next() * boxSize[0], random.Next() * boxSize[1], is3D ? random.Next() * boxSize[2] : 0);
 
         int rings = Recipe.Molecules.Where(m => m.Ring is not null).Sum(m => m.Count), ringsPlaced = 0, perRow = (int)Math.Ceiling(Math.Sqrt(rings));
@@ -213,18 +237,7 @@ public sealed unsafe partial class Engine : IDisposable
             for (int c = 0; c < molecule.Count; c++)
             {
                 if (molecule.Ring is null) { Chain(parts[0], Anywhere(), random.Direction(Dimensions)); continue; }
-                var ring = parts[0];
-                var centre = new Vector3(boxSize[0] * (ringsPlaced % perRow + 0.5f) / perRow, boxSize[1] * (ringsPlaced / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0);
-                float radius = ring.Length * Recipe.Physics.BondLength / MathF.Tau;
-                int first = n;
-                for (int k = 0; k < ring.Length; k++)
-                {
-                    var (sin, cos) = MathF.SinCos(MathF.Tau * k / ring.Length);
-                    Put(centre + new Vector3(cos, sin, 0) * radius, ring[k].element, ring[k].state);
-                    if (k > 0) Link(n - 2, n - 1);
-                }
-                Link(n - 1, first);
-                for (int k = 1; k < parts.Length; k++) Chain(parts[k], centre + new Vector3(-parts[k].Length / 2f, 1.5f * (k - parts.Length / 2f), 0), Vector3.UnitX);
+                Ring(molecule, new Vector3(boxSize[0] * (ringsPlaced % perRow + 0.5f) / perRow, boxSize[1] * (ringsPlaced / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0));
                 ringsPlaced++;
             }
         }

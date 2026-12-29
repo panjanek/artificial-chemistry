@@ -173,7 +173,7 @@ public sealed unsafe partial class Engine
             ref var rule = ref Rules.PairEntries[q];
             if (rule.BondAfter && relation != Relation.Bonded && (atoms.BondCount[a] >= maxBonds[atoms.Element[a]] || atoms.BondCount[b] >= maxBonds[atoms.Element[b]])) continue;
             ulong chance = Noise.Pair(pairKey + (ulong)q * 0xD1342543DE82EF95, (uint)atoms.Id[a], (uint)atoms.Id[b]);
-            if (chance >> 32 >= rule.Threshold) continue;
+            if (chance >> 32 >= rule.Threshold || (rule.Far && AreNear(a, b))) continue;
             ulong priority = Noise.Mix(chance + 1) | 1;
             if (priority <= best) continue;
             best = priority;
@@ -216,6 +216,9 @@ public sealed unsafe partial class Engine
         for (int k = 0; k < atoms.BondCount[i]; k++) if (ShareNeighbour(bonds[k], j)) return true;
         return false;
     }
+
+    /// <summary>Connected through two or three bonds. Only for atoms that are not bonded to each other.</summary>
+    bool AreNear(int i, int j) => ShareNeighbour(i, j) || ThreeBondsApart(i, j);
 
     void Link(int i, int j)
     {

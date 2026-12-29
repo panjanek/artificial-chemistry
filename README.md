@@ -53,7 +53,7 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
     "B": { "count": 6 }
   },
   "attraction": [ { "between": ["A", "A"], "strength": 0.5, "range": 1 } ],
-  "molecules": [ { "structure": "B1-A2", "count": 3 } ],   // or { "ring": "A1", "size": 50, "inside": ["B1-A2"] }
+  "molecules": [ { "structure": "B1-A2", "count": 3 } ],   // or { "ring": "A1", "size": 50, "inside": ["B1-A2"] }; see "Cells" below
   "rules": [ "B0 + A0 -> B1-A2", "B1 + A0 -> B2-A1", "A1 ^ A2 -> A2-A3", "B2-A3 -> B1+A4" ],
   "environment": { "flood": { "every": 30000, "fraction": 0.5 }, "mutation": 0 },
   "output": { "metricsEvery": 2000, "snapshotEvery": 50000, "pictures": 12 }   // pictures on the overview sheet, 0 for none
@@ -75,8 +75,14 @@ An atom has an element, which never changes, and a state, which rules can change
 | `A5 -> A0 @0.01` | One atom changes by itself |
 | `A1-B1 + C0 -> A0 + B1-C1` | Three atoms; the middle one touches or is bonded to both others. Here a bond moves from A to C |
 | `a:M1-b:M1 + c:M0 -> a:M1-c:M1-b:M1` | Names tell which atom is which when the order changes. Here an atom is inserted into a chain |
+| `x10-y* -> x10+y10` | `*` = any state. Here a chain falls apart, atom by atom |
+| `A{1-5,7} + B0 -> A*-B1` | `A` in one of these states. On the right, `*` keeps the state that the atom has |
+| `x5+y0 -> x7-y6 @0.001 where x y in A B C and x != y` | Conditions on the elements behind the small letters. Here a copying error: next to an A, a B or C is built in instead of another A |
+| `a:M1 + b:S1 + c:M1 -> a:M2-c:M2 + b:S1 where a !~ c` | The opposite of `~`, for atoms with names. Here S joins two parts of a wall, but not two atoms of the same corner |
+| `a:M2-b:M2 + c:S1 -> a:M3-b:M3 + c:S1 where a + c` | S must touch both. Without the condition, only the middle atom has to touch the other two |
+| `off` | No rule. The place in the list stays, so other rules keep their numbers |
 
-Of three atoms, exactly those joined by `-` are bonded, before and after. `^` and `~` work only between two atoms.
+Of three atoms, exactly those joined by `-` are bonded, before and after. `^` and `~` work only between two atoms. If several rules fit the same atoms, chance decides; a rule with a named state does not take precedence over one with `*`.
 
 There is a reaction round every 5 steps (`reactions.every`), and an atom reacts at most once per round.
 
@@ -90,6 +96,7 @@ Each run gets a folder, by default `runs/<name>-s<seed>`:
 | `metrics.csv` | Free atoms, bonds, molecule sizes, loops, rings, reactions and temperature over time |
 | `species.csv` | The most common molecules over time |
 | `family.csv` | Births and ends of molecules that were built on a parent |
+| `cells.csv` | Closed cells over time: size, contents, mother, and the cell around them. Only in 2D, and only if there are any |
 | `recipe.json` | The exact settings used |
 | `snapshots/` | Complete states; the last one is always saved |
 | `sheet.png` | Overview of the run. After `resume` it shows the added part; `chemlab sheet` draws all of it |
@@ -99,6 +106,28 @@ Each run gets a folder, by default `runs/<name>-s<seed>`:
 The same recipe and seed give identical files, whatever the number of threads. This holds on one machine and program version; a different processor type or .NET version may round differently.
 
 Molecules are named by structure: `EABF` is a chain, `ring:AAAA` a ring, `tree:A4B1#5e0c` a branched molecule, and `net2:A5B4#91ab` one with two loops. The code after `#` tells different shapes with the same composition apart.
+
+## Cells
+
+A cell is a molecule whose bonds enclose an area, whatever it is made of. `run` finds them by geometry, so a torn membrane does not count. Rings of fewer than 12 atoms are ignored. This starts with a cell that contains a smaller one with four strands in it:
+
+```jsonc
+"molecules": [ { "ring": "M1", "size": 90, "inside": [
+    { "ring": "K1", "size": 60, "inside": [ { "structure": "E8-B1-S1-F1", "count": 4 } ] }
+] } ]
+```
+
+Each cell has a number in `cells.csv`, which it keeps while it exists. When it divides, the part with more of its wall keeps the number, and the other part gets a new one and an entry for its mother. A cell that is pinched in the middle is still one cell, and two cells whose walls stick together are still two. `run` sums it up:
+
+```
+11 closed cells, 10 divisions, 10 of them with molecules on both sides
+```
+
+The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell in the middle of a picture.
+
+`sweep` compares these numbers as well (`cells`, `divisions`, `completeDivisions`).
+
+[Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus.
 
 ## Exploring
 
@@ -116,7 +145,18 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/07-replicator-proo
 | `--vary physics.temperature=0.8..1.4:4` | Four, evenly spaced |
 | `--vary environment.mutation=0.0001..0.01:3log` | Three, each larger by the same factor |
 
+Entries that belong together can change together, and `--variant` adds one variant with a name and any number of changes. For a rule, the value `off` removes it, and `rules.+` adds one. Rules are counted from 0 here.
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/12-evolving-predators.json --vary "elements.B.count=300,200;elements.G.count=300,400" --steps 200000
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/11-coexistence.json --variant "no attack: rules.13=off" --variant "no decay: rules.14=off" --track EBF,EGF --no-growth --seeds 6 --steps 600000
+```
+
 Every variant runs with four seeds unless `--seeds` says otherwise. The sweep's folder contains `variants.csv` (averages, lowest and highest values), `runs.csv` (one line per run), `sheet.png` (the last moment of each variant with seed 1), and an ordinary run folder for each run, such as `v02-s3`.
+
+The final state does not show whether two species live side by side or one of them is about to die out. `--track EBF,EGF` counts these molecules throughout. The table then shows their average, lowest and highest number in the second half of the runs, in how many runs they are still alive, and otherwise when they were last seen. `tracks.csv` has all counts over time. In a pattern, `*` stands for any atoms and `?` for one: `E*F` counts all strands from E to F, including `EEBF`, which is a strand with an unfinished copy.
 
 A `*` in the table means that all values lie above or below all values of the first variant. With four seeds, this happens by chance once in 35 comparisons, so a large table will contain a few false ones. Use more seeds for anything that matters.
 
@@ -125,6 +165,14 @@ A `*` in the table means that all values lie above or below all values of the fi
 `run` records who descends from whom: if a molecule builds another one on itself from free atoms and lets go of it, it becomes a parent. `family` sums this up and draws a tree. Things that merely break and grow, such as polymers, also leave traces there, so descent alone is no proof.
 
 `growth` is the proof. It places a few copies of a molecule in a fresh soup of free atoms, and runs the same soup without them. If the molecule appears only where it was placed, it copies itself. If it appears in both, it forms by itself. Without `--molecule`, it chooses the most copied and most common molecules. `sweep` runs this test automatically and lists what it finds under "replicator".
+
+Some molecules live on others, such as a predator on its prey. If a molecule was copied in the run but does not multiply alone, `growth` tests it again together with the other copied molecules, which are then in both soups:
+
+```
+EGF: copies itself in 5 of 6 trials, but only together with EBF
+```
+
+`--with EBF` or `--with "EBF x50"` chooses the company yourself.
 
 ## Pictures and videos
 
@@ -153,4 +201,4 @@ Nothing has to be planned before a run. Because a run depends only on its recipe
 dotnet test -c Release
 ```
 
-They cover the rule language, forces against a slow reference calculation, diffusion and temperature against theory, reaction rates, repeatability, snapshots, the family record, the growth test, sweeps, the behaviour of the main recipes, and the pictures and videos.
+They cover the rule language, forces against a slow reference calculation, diffusion and temperature against theory, reaction rates, repeatability, snapshots, the family record, cells and their division, the growth test, sweeps, the behaviour of the main recipes, and the pictures and videos.

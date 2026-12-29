@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -96,7 +96,7 @@ These are partly designed: I wrote the rules and placed the first molecules.
 
 - **Selection** (09). Eight long strands (`EABCDF`) against two short ones (`EAF`), with floods. The short one won in all 3 seeds, and the long one was extinct within 120,000 steps each time.
 - **Predation** (10). Strands containing G break up strands containing B, and the pieces become food. Prey rose from 12 to 120, then fell to 0 while predators rose from 4 to 208.
-  **Control:** without the attack rule, prey wins 244 to 10 (2 seeds each). So predators win *because* they attack. They wiped out the prey, so coexistence still has to be found.
+  **Control:** without the attack rule, prey wins 244 to 10 (2 seeds each). So predators win *because* they attack. They wiped out the prey. (Coexistence was found later, see section 14.)
 - **Cells** (11). Ring membranes let free atoms through and keep strands in. They grew from 50 to 95–142 atoms while one strand inside became 40–56.
   With fast membrane growth, 2 of 8 membranes tore open, because two insertions next to each other cut the ring. With slower growth they still tear sometimes: at least 8 of 40 in the prototype and 4 of 44 in the new engine *(corrected: the first 0 of 8 was luck)*. In runs where all four stayed closed, 0–35 of about 205 strands were outside, so some do get through.
 
@@ -153,8 +153,8 @@ A1-B1 + C0 -> A0 + B1-C1   three atoms, added in step 3
 Extensions the experiments showed to be needed:
 
 1. **Three-atom rules** — done. `a:M1-b:M1 + c:M0 -> a:M1-c:M1-b:M1` inserts an atom in one move, and membranes no longer tear (section 13).
-2. **State sets**, `y{1-9}` or `y*`. The predator needed nine nearly identical lines.
-3. **"Not connected nearby"** as a condition, so an enzyme does not attack its own molecule.
+2. **State sets**, `y{1-9}` or `y*` — done, together with conditions such as `where x y in A B and x != y`. The predator needed nine nearly identical lines (section 14).
+3. **"Not connected nearby"** as a condition — done with step 6, as `where a !~ c`, together with `where a + c` for a three-atom rule in which all three must touch (section 16).
 4. **Named states** (`A.end` instead of `A2`), to keep larger chemistries readable.
 
 Attraction, stiffness and number of bonds per element are physical settings in the recipe, not rules.
@@ -207,8 +207,8 @@ chemlab bench                                                       speed test
 | **2. Pictures** — done, see section 12 | `render`, `video`, overview sheet, colouring by molecule or state, 3D depth cues | One command turns a run into an MP4 |
 | **3. Exploration** — done, see section 13 | `sweep`, controls, growth test, family trees, three-atom rules. The other extensions in section 7 are still open. | Replicators are detected automatically without naming them |
 | **4. Speed** — done with step 1 | Multi-threading, vectorised forces, final benchmark, decision on a GPU backend | Measured on an idle machine |
-| **5. Evolution** | Food supply, tunable mutation, letters with functions, predators and prey that coexist | A longer strand beats a shorter one because of what it does |
-| **6. Cells** | Membrane material made by the genome, growth, division; then an inner compartment as a nucleus | A cell divides and both halves carry a genome |
+| **5. Evolution** — goal reached, see sections 14 and 15 | Inherited mutation, steady decay, food that must be caught, predators and prey that coexist, letters with different jobs. All of it works with rules alone. | Longer strands evolve and stay because of what they do |
+| **6. Cells** — done, see section 16 | Membrane material made by the genome, growth, division; then an inner compartment as a nucleus | A cell divides and both halves carry a genome |
 | **7. Emergence** | Random and guided search, unseeded soups, long runs | A replicator nobody designed |
 
 Cell division (6) and undesigned replicators (7) are open research; the literature shows both are possible in similar systems.
@@ -359,3 +359,244 @@ This confirms the explanation in section 4.3. With insertion in one move, a ring
 - A molecule passes if it triples while the unseeded soup makes at most a quarter as many. A very slow replicator can be missed: recipe 06 was, until `sweep` was allowed three attempts.
 - The `*` in sweep tables is a rough guide, not a statistical test that accounts for the number of comparisons.
 - 166 automatic tests cover all of this.
+
+## 14. Experiments before step 5: evolution
+
+The question was which mechanics step 5 really needs. Answer: **no change to the engine so far**. What was missing was mostly in the rules. All runs use small 2D boxes of about 1,300 atoms.
+
+### Predators evolve from prey, and both persist
+
+![Prey and predators over time, with controls](media/predator-coexistence.png)
+
+In recipe 09, one side always wiped out the other: 36 of 36 runs, over nine combinations of attack and death rates. Predators there also grow from free atoms, so they do not need their prey. Recipe 11 changes two things:
+
+- **One meal, one copy.** A resting predator is hungry (`E12-G1`). Eating changes `G1` to `G13`, which passes the signal on to `E`, and only then can the strand copy itself once.
+- **Steady decay.** Every strand can fall apart, `F1 -> F10 @0.0001`, so matter keeps moving.
+
+| Recipe 11 and controls | Runs | Outcome |
+|---|---|---|
+| Complete, 1.2 million steps | 16 | both persist in all 16; on average about 49 prey and 112 predators |
+| Predators need no meal | 6 | prey extinct in all 6 |
+| No attack | 6 | predators extinct in all 6 |
+| No decay | 6 | the numbers freeze: all matter is locked up |
+
+The numbers swing irregularly. They mostly move in opposite directions, but there are no regular cycles.
+
+Recipe 12 starts with **prey only** and lets a copying error turn B into G, or G into B, now and then (`x5+y0 -> x7-y6 @0.0003 where x y in B G and x != y`). Predators appeared and settled at about 100 in 14 of 14 runs, and passed 30 after 150,000 to 500,000 steps. If the attack does not feed the attacker, or if there is no attack, there are only stray mutants, one or two on average and never more than six (14 of 14 runs). In seed 1, the family record shows 35 such mutations; the 138 predators alive at the end descend from five of them, in lines of up to 39 exact copies.
+
+What was designed: the rules for attack, hunger and copying errors. What was not: that a predator appears, spreads and leaves enough prey to live on.
+
+### Attack alone does not pay
+
+An earlier version had three letters: B can be attacked, C attacks B, and A does nothing but is immune. Starting from `EBBF`, evolution removed B in 6 of 6 runs (1–8% of the letters left, against 16–44% without the attack). But attackers did not beat the harmless immune strands. When B had fallen to half, C made up more than half of the rest in 9 of 16 runs with a strong attack, 6 of 16 with a weak one, and 9 of 16 where C did nothing. (An earlier series gave 3, 9 and 5 of 16, so 16 runs still scatter a lot.) So evolution found *immunity*, not attack: killing frees food for everyone nearby. **A function must benefit the strand that has it.** The meal does that; a membrane could do the same for shared products.
+
+### Parasites
+
+In one of the first 24 long runs, both species died out. A copying mistake had produced `EF`, a strand without letters. It copies fastest, cannot be attacked, and took all E and F. One rule prevents it: `E8-F1 -> E0+F0`, so a strand without letters falls apart. With three `EF` strands planted on purpose, both species survived in 8 of 8 runs with the rule. Without it, predators averaged 10 or fewer near the end in 8 of 8, and were extinct in 4.
+
+### Steady decay is better than floods
+
+Two strands of equal length, `EAAF` and `EBBF`, compete for E and F. Average losses are the same. 13 runs each, 500,000 steps:
+
+| Turnover | Equal strands: spread of the final share | B dies slightly more often: A ahead | Strands, average (lowest) |
+|---|---|---|---|
+| Floods | ± 0.22 | 12 of 13, average share 0.79 | 97 (37) |
+| Decay | **± 0.11** | **13 of 13, average share 0.84** | 145 (110) |
+
+Decay leaves less to chance. One warning: if each letter is scarce by itself, strands with different letters do not really compete, and the shares stay near one half whatever the turnover. My first version of this test had that flaw.
+
+### What was missing, and what still is
+
+| Mechanic | Evidence | Now |
+|---|---|---|
+| **Any state in a rule**, and groups of letters | Falling apart took 13 nearly identical lines. I forgot one, `x10-y10`, and the debris spoiled a whole experiment. Recipe 09 had the same gap. Copying errors needed one line per pair of letters. | built: `x10-y*`, `y{1-9}`, `where x y in A B` |
+| **Following chosen molecules over time in `sweep`**, and changing several entries together | Coexistence cannot be seen in a final state. Every experiment here needed a separate script. | built: `--track`, `--variant`, linked `--vary` |
+| **A growth test for molecules that live on others** | `growth` said that the predator `EGF` "does not multiply", because its fresh soup contained only free atoms and no prey. | built: "copies itself in 5 of 6 trials, but only together with EBF" |
+| **A reason to be long** | All winners here have one letter or a fixed length. | found, see section 15 |
+
+The setting `environment.mutation` is of little use for evolution. It changes atom states, which damages strands but does not change what they pass on. Copying errors as rules do.
+
+With these tools, two commands of about a minute each repeat the main results and their controls:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/11-coexistence.json --seeds 7 --steps 600000 --track EBF,EGF --no-growth --variant "no meal needed: rules.10=off; rules.13=G1 + B1 -> G1+B10 @0.3; molecules.1.structure=E8-G1-F1" --variant "no attack: rules.13=off" --variant "no decay: rules.14=off"
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/12-evolving-predators.json --seeds 7 --track EBF,EGF --no-growth --variant "attack without a meal: rules.14=G1 + B1 -> G1+B10 @0.3" --variant "no attack: rules.14=off"
+```
+
+Average numbers in the second half of the runs (lowest to highest), 7 seeds each:
+
+| | Prey `EBF` | Predators `EGF` |
+|---|---|---|
+| Recipe 11 | 49 (11–111) | 112 (79–147) |
+| no meal needed | extinct in 7 of 7 | 148 (113–183) |
+| no attack | 259 (230–285) | extinct in 7 of 7 |
+| no decay | 294 (258–308) | 35 (20–62) |
+| Recipe 12, starting with prey only | 56 (10–224) | 100 (30–138) |
+| attack without a meal | 241 (208–268) | 0.9 (0–5) |
+| no attack | 245 (217–269) | 0.8 (0–4) |
+
+Notes on the tools:
+
+- All 14 recipes, as they were before, give byte-identical results with the new program. Recipes 09, 09b, 11 and 12 now use `x10-y*` and are different runs of nearly the same rules. Their results have not changed: in recipe 09 the prey dies out in 7 of 7 runs, and in 09b the predators do.
+- In recipe 12, `growth` cannot prove that `EGF` copies itself. Predators appear there without a seed as well, through copying errors of the prey. Recipe 11 has the same rules without copying errors and settles it.
+- A few predators can starve before they find prey. With 4 at the start they multiplied in 4 of 6 trials, with 12 in 5 of 6.
+- 202 automatic tests cover all of this.
+
+## 15. Why should a strand be long?
+
+Until now the shortest strand that worked always won, because it is copied fastest. Longer strands need an advantage that pays for the extra time. Two were found. Both follow the rule from section 14: a function must benefit the strand that has it.
+
+![Length and jobs over time](media/longer-strands.png)
+
+### More letters catch more food
+
+In recipe 13, a strand needs a meal for each copy. Food is an atom in the right state (`N1`) that recovers slowly after it has been eaten. Any letter can catch it (`A1 + N1 -> A13+N0 @0.02`) and passes it along the strand to E, where copying starts.
+
+Without mutation, strands with 1, 2, 3, 4, 6 and 8 letters competed. 9 runs each, 800,000 steps, food caught at every contact:
+
+| | Mean number of letters at the end (range over runs) |
+|---|---|
+| Letters catch the food | **2.1** (1.5–2.8) |
+| Control: the end E catches it, so length is no help | 1.1 (1.0–1.1) |
+| Control: 30 times as much food | 1.1 (1.0–1.2) |
+
+There is a best length in between. A likely explanation: more letters shorten the wait for a meal but lengthen the copying. It fits that the best length grows when waiting matters more. With food that is hard to catch, half the decay and half the food, the mean was 4.3 (4.1–4.8 in 7 runs).
+
+Recipe 13 lets length evolve. Now and then a letter is inserted into a strand or lost from it, each with a three-atom rule. 7 runs each, 2 million steps, average of the last fifth:
+
+| Start | Letters catch the food | Control: E catches it |
+|---|---|---|
+| 1 letter | 2.1 (1.8–2.3) | 1.1 (1.1–1.2) |
+| 7 letters | 2.6 (2.0–2.9) | 1.4 (1.2–1.8) |
+
+Short strands grow and long ones shrink towards about the same length. Letters are lost two to three times as often as they are inserted here, so mutation alone cannot explain the growth. A first version had it the other way round: six insertions for each loss. That pushed strands up by itself, and long ones did not shrink within 1.6 million steps.
+
+### Different letters for different jobs
+
+In recipe 14, A catches food and S protects: an F that is bonded to S decays four times more slowly. A strand of one letter can do only one of the two, and S works only in the last place.
+
+Nine strands with one to three letters competed without mutation. `EAASF` was the most common in 9 of 9 runs, with 73–99% of all strands. `EASAF` and `ESAAF` have the same letters in another order and disappeared. If S does nothing, `EAAAF` or `EAAF` wins (9 of 9). If the end catches the food, `ESF` wins (9 of 9).
+
+**Evolution finds such strands by itself.** Recipe 14 starts with `EAF` only and allows copying errors, insertions and losses. Share of strands with both an A and an S in the last place, 7 runs each, 1.6 million steps:
+
+| | A catches food | E catches food |
+|---|---|---|
+| **S protects** | **85%** (82–87%), mean length 2.3 | 11% (5–16%), length 1.2 |
+| **S does nothing** | 2% (0–3%), length 1.8 | 5% (1–13%), length 1.2 |
+
+In a second series, all 14 runs ended with 81–87%. The strands that evolve, `EASF` and `EAASF`, pass the growth test. `ESF` is always present too, at about 14%. It cannot feed and does not multiply; it is what remains when a strand loses its A.
+
+![Family tree of recipe 14, seed 1](media/two-jobs-family.png)
+
+Recipe 14, seed 1. Green is the original `EAF`, blue `EASF`, magenta `EAASF`. All `EAF` lines die out, and nearly all survivors descend from one founder.
+
+The result is not finely tuned. Food that is 5 times easier or 4 times harder to catch, twice the food, or a third of the insertions still gave 78–91% after 1.2 million steps (4 runs each). With half the protection it was 84–91% in three runs, and 40% and rising slowly in the fourth.
+
+### What this shows, and what it does not
+
+- **Designed:** what each letter does, and that errors occur. **Not designed:** the length, the combination and the order. They are found by mutation and selection.
+- The strands are still short, two to three letters on average. Length follows from the number of jobs and from how much a strand gains by doing one of them better. More jobs should give longer strands; that has not been tested.
+- The program did not have to be changed.
+- For step 6 this suggests giving the letters jobs that a cell needs, such as making membrane, so that a genome with several genes has a reason to exist.
+
+Two commands repeat the evolution experiments, in about four minutes each:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/13-length-pays.json --seeds 7 --no-growth --track EAF,EAAF,EAAAF,EAAAAF --vary "rules.14=A1 + N1 -> A13+N0 @0.02,E8 + N1 -> E11+N0 @0.02" --vary "molecules.0.structure=E8-A1-F1,E8-A1-A1-A1-A1-A1-A1-A1-F1"
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/14-two-jobs.json --seeds 7 --no-growth --track "ESF,E*A*SF,E*AF" --vary "rules.20=S1-F1 -> S1-F15,off" --vary "rules.15=A1 + N1 -> A13+N0 @0.02,E8 + N1 -> E11+N0 @0.02"
+```
+
+## 16. Step 6: cells that divide, and a nucleus
+
+A cell now makes its own membrane, grows and divides, and both halves carry a genome. In a second recipe the genome sits in a nucleus with its own wall, and nucleus and cell both divide.
+
+![One cell becomes fifteen](media/dividing-cells.png)
+
+Recipe 15, seed 4. The box wraps around at its edges. Video: [dividing-cells.mp4](media/dividing-cells.mp4)
+
+### How it works
+
+The genome is the strand `EBSF`. It is copied as before, and two of its letters have a job in the cell:
+
+- **B makes membrane.** It turns a free atom M0 into M12 (`B1 + M0 -> B1 + M12`). Only M12 can be inserted into the wall. M0 slips through a wall, M12 does not, so what a genome makes stays in its own cell.
+- **S lets the wall divide.** Where an S touches two parts of the wall, they join. The rest follows from rules for the wall alone, except for the check: the wall is cut only after an S has touched the joint from each side.
+
+![The steps of a division](media/division-steps.png)
+
+Recipe 15, seed 1. If the check is not passed, the joint opens again after a while.
+
+**Designed:** these jobs, the joints, the check and the cut. **Not designed:** when and where a cell divides, how large the halves are, and how many strands each gets. No rule knows what a cell is, how large it is, or how many genomes it has.
+
+### Does it divide properly?
+
+Recipe 15, 7 seeds each, 300,000 steps, starting with one cell of 60 wall atoms and 8 strands:
+
+| | Divisions | With genomes on both sides | Cells with genomes at the end, per run |
+|---|---|---|---|
+| **Recipe 15** | 78 | **78** | 7–14 |
+| Without the check | 261 | 206 (79%) | 17–24 |
+| Approval of a joint never expires | 123 | 118 (96%) | 11–24 |
+| S does not stick to the membrane | 63 | 63 | 6–13 |
+| Genome without S (`EBF`) | 0 | | 1, grown to 1,350 wall atoms |
+| Genome without B (`ESF`) | 0 | | 1, still 60 wall atoms |
+
+- The first division comes after 90,000 to 110,000 steps, when the cell has filled the box and its wall is folded.
+- The halves are unequal. The smaller one gets 17% of the wall (median; half of them get 8–39%) and 8 or 9 strands. Only 2 of 78 started with a single strand.
+- Without the check, membranes also leak: 15 to 21 strands were outside all cells at the end, against one at most.
+- **It lasts.** In four runs of a million steps, all 86 divisions left genomes on both sides, and 10 to 15 cells with genomes were alive at the end. No cell with a genome ever vanished. 31 cells lost their last strand, shrank and disappeared, because nothing replaced the atoms that their walls lost.
+
+### A nucleus
+
+In recipe 16 the genome makes the inner wall K, and K in turn makes the outer wall M. Both walls divide by the same kind of rules. What must be on both sides is an S for the nucleus, and a nucleus (`K1`) for the cell.
+
+![A cell with a nucleus](media/nucleus.png)
+
+Recipe 16, seed 3. 14 seeds each, 300,000 steps:
+
+| | Divisions of nuclei, with genomes on both sides | Divisions of cells, with genomes on both sides |
+|---|---|---|
+| **Recipe 16** | 88 of 88 | 10 of 12 |
+| Outer wall without the check | 83 of 85 | 24 of 376 |
+| Genome without S | none | none |
+| Genome without B | none | none |
+
+- In all 12 divisions of a cell, both halves got at least one nucleus. In the two that do not count, the strands in a small nucleus had already decayed.
+- **Division of the whole cell is rare.** It happened in 8 of 14 runs. Nuclei divide more often than the cell, so most cells have several.
+- The outer wall must grow at the pace of the nucleus. When it was made three times faster, it crumpled and hardly divided.
+
+### Faults found on the way
+
+Most of the work went into finding out why walls tore or cells came out empty. Replaying a run in steps of 10 showed the cause each time:
+
+| Fault | Remedy |
+|---|---|
+| Two atoms of the same corner joined, which led to torn walls | New condition `where a !~ c`: the two must not be connected nearby. With the final rules it makes no measurable difference any more (78 of 78 without it). |
+| A genome approved the far joint by reaching past the near one | New condition `where a + c`: it must touch both atoms |
+| Strands acted through the wall from outside | Reaction radius 1.25 instead of 1.3 |
+| Atoms beside a joint are blocked, but the block could end too early. A second joint then formed next to the first, and the wall was cut between them. In recipe 16, 2 of 14 outer walls tore. | The block ends only when no joint is left beside the atom. Then none of 14 tore. |
+| A joint stayed approved after the only strand on that side had decayed | Approval expires (recipe 15). In recipe 16 it made cell divisions rarer, so it is left out there. |
+| **The count was wrong.** Neighbours whose walls stuck together were counted as one cell, and as a division when they came loose. | The record now uses the past of each wall. All numbers here were measured after this correction. |
+
+### What this shows, and what it does not
+
+- The genome now has a use for the cell: a cell without a genome shrinks, and one without B or S does not grow or divide. What is still missing for selection between cells is variation: all genomes here are the same, and there is no mutation.
+- Cells do not control their size. They divide because they are crowded. With earlier versions of the rules, cells in larger, emptier boxes hardly ever divided.
+- Neighbours often stick together for a long time, because S also joins the walls of two different cells. With the check in place, no two cells ever merged.
+- Everything here is 2D. In 3D a ring encloses nothing; a cell would need a closed surface.
+- The new program gives byte-identical results for the 14 older recipes that were compared. 245 automatic tests cover all of this, including the check, the nucleus and the counting of cells.
+
+A run of recipe 15 takes about ten seconds. Each of the two sweeps takes about three minutes:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe run recipes/15-dividing-cells.json
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/15-dividing-cells.json --seeds 7 --no-growth --variant "no check: rules.23=M25-M25 -> M26-M26; rules.24=M24-M24 -> M27-M27" --variant "approval lasts: rules.25=off; rules.26=off" --variant "no S: molecules.0.inside.0.structure=E8-B1-F1" --variant "no B: molecules.0.inside.0.structure=E8-S1-F1"
+```
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/16-nucleus.json --seeds 14 --no-growth --variant "no check: rules.40=M25-M25 -> M26-M26; rules.41=M24-M24 -> M27-M27"
+```

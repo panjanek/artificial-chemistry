@@ -79,7 +79,7 @@ public sealed class RecipeCheck
             }
         }
         for (int i = 0; i < possible.Length; i++)
-            if (!possible[i]) Warnings.Add($"rule {i + 1} '{rules.Rules[i].Text}' can never fire: its left side never occurs");
+            if (!possible[i]) Warnings.Add($"rule {rules.Rules[i].Number} '{rules.Rules[i].Text}' can never fire: its left side never occurs");
         var final = Enumerable.Range(0, s).Where(a => present[a] && rules.SpeciesMask[a] == 0).Select(rules.SpeciesName).ToList();
         if (final.Count > 0 && rules.Rules.Count > 0) Facts.Add("end states without any rule: " + string.Join(", ", final));
     }

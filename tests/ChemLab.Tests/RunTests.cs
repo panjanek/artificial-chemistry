@@ -99,7 +99,7 @@ public class RunTests
         Assert.Throws<RecipeException>(() => Engine.Load(other, new MemoryStream(StateAfter(Everything(2), 1, 1))));
     }
 
-    static readonly string[] RepeatableFiles = ["recipe.json", "metrics.csv", "species.csv", "family.csv", "snapshots/step_000000001000.snap", "snapshots/step_000000002000.snap", "snapshots/step_000000003000.snap"];
+    static readonly string[] RepeatableFiles = ["recipe.json", "metrics.csv", "species.csv", "family.csv", "cells.csv", "snapshots/step_000000001000.snap", "snapshots/step_000000002000.snap", "snapshots/step_000000003000.snap"];
 
     static void AssertSameFiles(string a, string b, IEnumerable<string> files)
     {

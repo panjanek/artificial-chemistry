@@ -8,12 +8,20 @@ public sealed record GrowthTrial(int Seed, long Steps, int Placed, int Seeded, i
     public int Made => Seeded - Placed;
 }
 
-public sealed record GrowthResult(string Molecule, string Form, string Verdict, bool CopiesItself, List<GrowthTrial> Trials);
+/// <param name="Company">Molecules that were in both soups from the start, such as "EBF x55"; empty if there were none.</param>
+public sealed record GrowthResult(string Molecule, string Form, string Company, string Verdict, bool CopiesItself, List<GrowthTrial> Trials);
+
+/// <summary>Other molecules that a molecule may need, such as the prey of a predator.</summary>
+public sealed record Companion(Specimen Molecule, int Count)
+{
+    public override string ToString() => $"{Molecule.Name} x{Count}";
+}
 
 /// <summary>
 /// Finds out by experiment whether a molecule speeds up its own production. A few copies are put into a fresh soup that has
 /// the same matter as the recipe, all of it as free atoms. If they multiply, the same soup is run for the same time without
 /// them. A molecule that also appears there forms by itself; only one that needs its own kind copies itself.
+/// Some molecules live on others. For them, both soups can contain companions as well.
 /// The test knows nothing about the rules and does not care how the copying works.
 /// </summary>
 public static class GrowthTest
@@ -39,11 +47,28 @@ public static class GrowthTest
         engine.Family.Copied.Where(c => c.Copies >= 2).Take((limit + 1) / 2).Select(c => c.Species)
             .Concat(analysis.MostCommon(limit).Where(m => m.count >= 3).Select(m => m.name)).Distinct().Take(limit).ToList();
 
+    /// <summary>Up to four molecules that were copied over at least two generations, as many as there are now.</summary>
+    public static List<Companion> Copied(Engine engine, MoleculeAnalysis analysis) =>
+        engine.Family.Copied.Where(c => c.Generations >= 2 && analysis.Species.ContainsKey(c.Species)).Take(4)
+            .Select(c => new Companion(Specimen.MostCommon(engine, analysis, c.Species)!, analysis.Species[c.Species].count)).ToList();
+
+    /// <summary>Reduces the numbers in proportion if the companions would use more than half of an element, so that enough is left as food.</summary>
+    static List<Companion> LeaveFood(Recipe recipe, IEnumerable<Companion> company)
+    {
+        var counts = Soup(recipe).Elements.Values.Select(e => e.Count).ToArray();
+        var list = company.ToList();
+        double share = list.SelectMany(c => c.Molecule.Elements.Select(e => (e, c.Count))).GroupBy(x => x.e).Select(g => 0.5 * counts[g.Key] / g.Sum(x => x.Count)).Append(1).Min();
+        return list.Select(c => c with { Count = Math.Max(1, (int)(share * c.Count)) }).ToList();
+    }
+
     /// <param name="steps">Give up if the molecule has not multiplied by then.</param>
-    public static GrowthTrial Try(Recipe recipe, Specimen specimen, int seed, long steps, int copies = 4)
+    /// <param name="company">Placed in the soup with and without the molecule.</param>
+    public static GrowthTrial Try(Recipe recipe, Specimen specimen, int seed, long steps, int copies = 4, IReadOnlyList<Companion>? company = null)
     {
         var soup = Soup(recipe);
         soup.Seed = seed;
+        var others = (company ?? []).SelectMany(c => Enumerable.Repeat(c.Molecule, c.Count)).ToList();
+        Take(soup, others);
         var counts = soup.Elements.Values.Select(e => e.Count).ToArray();
         // How many could there be if all matter were used?
         int possible = specimen.Elements.GroupBy(e => e).Min(g => counts[g.Key] / g.Count());
@@ -52,16 +77,25 @@ public static class GrowthTest
         int target = Math.Min(8 * copies, (copies + possible) / 2);
 
         var seeded = soup.Copy();
-        foreach (int e in specimen.Elements) seeded.Elements.Values.ElementAt(e).Count -= copies;
-        using var engine = new Engine(seeded, 1, Enumerable.Repeat(specimen, copies).ToList());
+        var own = Enumerable.Repeat(specimen, copies).ToList();
+        Take(seeded, own);
+        using var engine = new Engine(seeded, 1, [.. others, .. own]);
         var (most, at) = Follow(engine, specimen.Name, steps, target);
         // If time ran out, tripling is enough to call it growth.
         bool multiplied = most >= Math.Min(target, 3 * copies);
         int generations = engine.Family.Copied.FirstOrDefault(c => c.Species == specimen.Name)?.Generations ?? 0;
         string copied = engine.Family.Copied.FirstOrDefault(c => c.Generations >= 2)?.Species ?? "";
         if (!multiplied) return new GrowthTrial(seed, engine.Step, copies, most, 0, false, generations, copied);
-        using var control = new Engine(soup, 1);
+        using var control = new Engine(soup, 1, others);
         return new GrowthTrial(seed, at, copies, most, Follow(control, specimen.Name, at, int.MaxValue).most, true, generations, copied);
+    }
+
+    /// <summary>Removes the free atoms from which these molecules could be built.</summary>
+    static void Take(Recipe soup, IEnumerable<Specimen> molecules)
+    {
+        var elements = soup.Elements.Values.ToArray();
+        foreach (int e in molecules.SelectMany(m => m.Elements))
+            if (--elements[e].Count < 0) throw new RecipeException($"the recipe does not have enough {soup.Elements.Keys.ElementAt(e)} for that many molecules");
     }
 
     /// <summary>
@@ -81,8 +115,11 @@ public static class GrowthTest
         }
     }
 
-    public static GrowthResult Judge(Specimen specimen, List<GrowthTrial> trials)
+    /// <param name="onlyInCompany">The molecule has already been tested without the companions and did not multiply.</param>
+    public static GrowthResult Judge(Specimen specimen, List<GrowthTrial> trials, IReadOnlyList<Companion>? company = null, bool onlyInCompany = false)
     {
+        string names = string.Join(" and ", (company ?? []).Select(c => c.Molecule.Name));
+        string together = names == "" ? "" : onlyInCompany ? $", but only together with {names}" : $", together with {names}", present = names == "" ? "" : $" where {names} is present";
         var multiplied = trials.Where(t => t.Multiplied).ToList();
         int needed = multiplied.Count(t => t.Control * 4 <= t.Made), alone = multiplied.Count(t => t.Control * 4 >= t.Made * 3);
         // Half-built copies multiply as well, but only because the finished molecule does.
@@ -90,19 +127,41 @@ public static class GrowthTest
         bool own = stageOf is null || stageOf.Count() * 2 < multiplied.Count;
         string Share(int n) => n == trials.Count ? "" : $" in {n} of {trials.Count} trials";
         string verdict = trials.All(t => t.Placed == 0) ? "too large for the matter in the recipe"
-            : multiplied.Count == 0 ? "does not multiply"
-            : needed * 2 >= multiplied.Count ? (own ? "copies itself" : $"is a stage in the copying of {stageOf!.Key}") + Share(needed)
-            : alone * 2 >= multiplied.Count ? "forms by itself" + Share(alone)
-            : "forms by itself, but faster with a seed" + Share(multiplied.Count);
-        return new GrowthResult(specimen.Name, specimen.Form, verdict, own && needed * 2 >= trials.Count, trials);
+            : multiplied.Count == 0 ? "does not multiply" + (names == "" ? "" : onlyInCompany ? $", alone or together with {names}" : together)
+            : needed * 2 >= multiplied.Count ? (own ? "copies itself" : $"is a stage in the copying of {stageOf!.Key}") + Share(needed) + together
+            : alone * 2 >= multiplied.Count ? "forms by itself" + present + Share(alone)
+            : "forms by itself" + present + ", but faster with a seed" + Share(multiplied.Count);
+        return new GrowthResult(specimen.Name, specimen.Form, string.Join(", ", company ?? []), verdict, own && needed * 2 >= trials.Count, trials);
     }
 
     /// <summary>Tests several molecules at the same time, each with several random seeds.</summary>
-    public static List<GrowthResult> Run(Recipe recipe, IReadOnlyList<Specimen> specimens, int seeds, long steps, int copies, int parallel)
+    /// <param name="company">Molecules to place in every soup as well.</param>
+    /// <param name="copied">
+    /// Molecules that were copied in the run, see <see cref="Copied"/>. One of them that does not multiply alone obviously
+    /// did so in the run, so it is tested again together with the others.
+    /// </param>
+    public static List<GrowthResult> Run(Recipe recipe, IReadOnlyList<Specimen> specimens, int seeds, long steps, int copies, int parallel,
+        IReadOnlyList<Companion>? company = null, IReadOnlyList<Companion>? copied = null)
     {
-        var trials = new GrowthTrial[specimens.Count, seeds];
-        Parallel.For(0, specimens.Count * seeds, new ParallelOptions { MaxDegreeOfParallelism = parallel },
-            k => trials[k / seeds, k % seeds] = Try(recipe, specimens[k / seeds], 1 + k % seeds, steps, copies));
-        return specimens.Select((s, i) => Judge(s, Enumerable.Range(0, seeds).Select(k => trials[i, k]).ToList())).ToList();
+        var results = Test(specimens.Select(s => (s, company ?? [])).ToList(), false);
+        var again = new List<(int index, List<Companion> others)>();
+        for (int i = 0; i < specimens.Count; i++)
+        {
+            var others = (copied ?? []).Where(c => c.Molecule.Name != specimens[i].Name).ToList();
+            bool tried = results[i].Trials.Any(t => t.Placed > 0), wasCopied = others.Count < (copied?.Count ?? 0);
+            if (tried && wasCopied && others.Count > 0 && !results[i].Trials.Any(t => t.Multiplied)) again.Add((i, LeaveFood(recipe, others)));
+        }
+        var second = Test(again.Select(a => (specimens[a.index], (IReadOnlyList<Companion>)a.others)).ToList(), true);
+        for (int i = 0; i < again.Count; i++) results[again[i].index] = second[i];
+        return results;
+
+        List<GrowthResult> Test(List<(Specimen molecule, IReadOnlyList<Companion> company)> tests, bool onlyInCompany)
+        {
+            var trials = new GrowthTrial[tests.Count, seeds];
+            foreach (var t in tests) Take(Soup(recipe), t.company.SelectMany(c => Enumerable.Repeat(c.Molecule, c.Count))); // is there enough matter?
+            Parallel.For(0, tests.Count * seeds, new ParallelOptions { MaxDegreeOfParallelism = parallel },
+                k => trials[k / seeds, k % seeds] = Try(recipe, tests[k / seeds].molecule, 1 + k % seeds, steps, copies, tests[k / seeds].company));
+            return tests.Select((t, i) => Judge(t.molecule, Enumerable.Range(0, seeds).Select(k => trials[i, k]).ToList(), t.company, onlyInCompany)).ToList();
+        }
     }
 }
