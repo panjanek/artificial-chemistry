@@ -1,0 +1,19 @@
+{
+  // Hutton 2002 (Squirm3) template replicator: as 06, but R4 only joins atoms of the SAME copy (~ = connected within 3 bonds).
+  "name": "hutton-local", "dim": 2, "box": [60, 60], "steps": 400000, "freeRepel": 0.1,
+  "elements": {
+    "A": { "count": 250, "color": "#38bdf8" }, "B": { "count": 250, "color": "#a3e635" }, "C": { "count": 250, "color": "#fbbf24" }, "D": { "count": 250, "color": "#c084fc" },
+    "E": { "count": 250, "color": "#fb7185" }, "F": { "count": 250, "color": "#e2e8f0" }
+  },
+  "seeds": [ { "mol": "E8-A1-B1-F1", "count": 1 } ],
+  "rules": [
+    "E8+E0 -> E4-E3",
+    "x4-y1 -> x2-y5",
+    "x5+x0 -> x7-x6",
+    "x3~y6 -> x2-y3",
+    "x7-y3 -> x4-y3",
+    "F4-F3 -> F8+F8",
+    "x2-y8 -> x9-y1",
+    "x9-y9 -> x8+y8"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "lipids-3d",
+  "description": "Lipid-like H-T-T molecules after Cooke, Kremer and Deserno (2005). The tails attract each other: bilayer patches.",
+  "steps": 400000,
+  "space": {
+    "dim": 3,
+    "size": [24, 24, 24]
+  },
+  "physics": { "stiffness": 10 },
+  "elements": {
+    "H": { "count": 0, "color": "#38bdf8" },
+    "T": { "count": 0, "color": "#fbbf24" }
+  },
+  "attraction": [
+    {
+      "between": ["T", "T"],
+      "strength": 0.91,
+      "range": 1.6
+    }
+  ],
+  "molecules": [
+    { "structure": "H0-T0-T0", "count": 600 }
+  ]
+}

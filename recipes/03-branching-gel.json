@@ -1,0 +1,18 @@
+{
+  "name": "branching-gel",
+  "description": "Linker A (two bonds) and junction B (three bonds), reversible: loops, branches and one large network.",
+  "steps": 300000,
+  "space": {
+    "dim": 2,
+    "size": [77, 77]
+  },
+  "physics": { "stiffness": 10 },
+  "elements": {
+    "A": { "count": 900, "maxBonds": 2, "color": "#38bdf8" },
+    "B": { "count": 600, "maxBonds": 3, "color": "#fbbf24", "drawSize": 1.25 }
+  },
+  "rules": [
+    "A0 + B0 -> A0-B0 @0.02",
+    "A0-B0 -> A0+B0 @0.00002"
+  ]
+}

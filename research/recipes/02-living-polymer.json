@@ -1,0 +1,4 @@
+{ // One element, valence 2: chains and rings. bendK (stiffness) decides which.
+  "name": "living-polymer", "dim": 2, "box": [77, 77], "steps": 300000, "bendK": 10,
+  "elements": { "A": { "count": 1500, "valence": 2, "color": "#38bdf8" } },
+  "rules": [ "A0 + A0 -> A0-A0 @0.02" ] }

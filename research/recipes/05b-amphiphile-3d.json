@@ -1,0 +1,5 @@
+{ // Cooke-Kremer-Deserno style lipids in 3D (kT = 1.1 eps, w = 1.6): bilayer patches / vesicles
+  "name": "amphiphile-3d", "dim": 3, "box": [24, 24, 24], "steps": 400000, "bendK": 10,
+  "elements": { "H": { "count": 0, "color": "#38bdf8" }, "T": { "count": 0, "color": "#fbbf24" } },
+  "seeds": [ { "mol": "H0-T0-T0", "count": 600 } ],
+  "attract": [ "T T 0.91 1.6" ] }

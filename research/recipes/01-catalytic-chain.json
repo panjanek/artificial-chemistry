@@ -1,0 +1,14 @@
+{
+  // The user's example: B holds the growing end, a new A docks on B, bonds to the end (triangle), the old end lets go of B.
+  "name": "catalytic-chain", "dim": 2, "box": [60, 60], "steps": 300000, "bendK": 10,
+  "elements": {
+    "A": { "count": 900, "color": "#38bdf8" },
+    "B": { "count": 6, "color": "#fb7185", "draw": 1.35 }
+  },
+  "rules": [
+    "B0 + A0 -> B1-A2",
+    "B1 + A0 -> B2-A1",
+    "A1 ^ A2 -> A2-A3",
+    "B2-A3 -> B1+A4"
+  ]
+}

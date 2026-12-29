@@ -1,0 +1,30 @@
+{
+  "name": "amph2d-a",
+  "dim": 2,
+  "box": [
+    70,
+    70
+  ],
+  "steps": 400000,
+  "bendK": 10,
+  "skin": 0.7,
+  "elements": {
+    "H": {
+      "count": 0,
+      "color": "#38bdf8"
+    },
+    "T": {
+      "count": 0,
+      "color": "#fbbf24"
+    }
+  },
+  "seeds": [
+    {
+      "mol": "H0-T0-T0",
+      "count": 420
+    }
+  ],
+  "attract": [
+    "T T 1.2 1.6"
+  ]
+}

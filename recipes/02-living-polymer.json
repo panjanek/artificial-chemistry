@@ -1,0 +1,16 @@
+{
+  "name": "living-polymer",
+  "description": "One element with two bonds each: chains and rings.",
+  "steps": 300000,
+  "space": {
+    "dim": 2,
+    "size": [77, 77]
+  },
+  "physics": { "stiffness": 10 },
+  "elements": {
+    "A": { "count": 1500, "maxBonds": 2, "color": "#38bdf8" }
+  },
+  "rules": [
+    "A0 + A0 -> A0-A0 @0.02"
+  ]
+}

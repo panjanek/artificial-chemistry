@@ -1,0 +1,5 @@
+{ // Lipid-like H-T-T molecules, tails attract each other: micelles, bilayers, closed vesicles
+  "name": "amphiphile-2d", "dim": 2, "box": [70, 70], "steps": 400000, "bendK": 10,
+  "elements": { "H": { "count": 0, "color": "#38bdf8" }, "T": { "count": 0, "color": "#fbbf24" } },
+  "seeds": [ { "mol": "H0-T0-T0", "count": 420 } ],
+  "attract": [ "T T 2.0 1.0" ] }
