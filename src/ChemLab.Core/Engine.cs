@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace ChemLab;
 
@@ -53,10 +54,13 @@ public sealed unsafe partial class Engine : IDisposable
     /// <summary>How often each rule has fired.</summary>
     public long[] Fired { get; private set; }
     public IReadOnlyList<float> BoxSize => boxSize;
+    /// <summary>Who descends from whom.</summary>
+    public Family Family { get; private set; } = null!;
 
-    public Engine(Recipe recipe, int threads = 0) : this(recipe, threads, CountAtoms(recipe))
+    /// <param name="extra">Molecules from another run with the same elements, placed in addition to those of the recipe.</param>
+    public Engine(Recipe recipe, int threads = 0, IReadOnlyList<Specimen>? extra = null) : this(recipe, threads, CountAtoms(recipe) + (extra?.Sum(s => s.Elements.Length) ?? 0))
     {
-        Place();
+        Place(extra ?? []);
         Rebuild();
         Settle(SettleSteps);
         var random = new Sequence(Noise.Key(recipe.Seed, 0, 2));
@@ -70,6 +74,7 @@ public sealed unsafe partial class Engine : IDisposable
             atoms.Vz[i] = is3D ? v.Z : 0;
         }
         indexOfId = null;
+        Family = new Family(this);
     }
 
     Engine(Recipe recipe, int threads, int atomCount)
@@ -155,6 +160,13 @@ public sealed unsafe partial class Engine : IDisposable
         return e / ((double)Dimensions * AtomCount);
     }
 
+    /// <summary>The shortest vector from one atom to another across the periodic box.</summary>
+    public Vector3 Offset(int from, int to)
+    {
+        int* a = atoms.Position + 4 * from, b = atoms.Position + 4 * to;
+        return new((b[0] - a[0]) * scaleX, (b[1] - a[1]) * scaleY, (b[2] - a[2]) * scaleZ);
+    }
+
     int[]? indexOfId;
     int IndexOf(int id)
     {
@@ -170,7 +182,7 @@ public sealed unsafe partial class Engine : IDisposable
 
     int ToGrid(float position, int axis) => (int)(uint)(ulong)((double)(position / boxSize[axis] - MathF.Floor(position / boxSize[axis])) * 4294967296.0);
 
-    void Place()
+    void Place(IReadOnlyList<Specimen> extra)
     {
         var random = new Sequence(Noise.Key(Recipe.Seed, 0, 1));
         int n = 0;
@@ -216,6 +228,20 @@ public sealed unsafe partial class Engine : IDisposable
                 ringsPlaced++;
             }
         }
+        foreach (var specimen in extra)
+        {
+            int first = n;
+            var centre = Anywhere();
+            // A random turn: in 3D around a random axis, which is close enough to uniform.
+            var turn = Matrix4x4.CreateFromAxisAngle(is3D ? Vector3.Normalize(random.Direction(3)) : Vector3.UnitZ, random.Next() * MathF.Tau);
+            for (int k = 0; k < specimen.Elements.Length; k++)
+            {
+                int state = specimen.States[k];
+                if (state >= Rules.StateCount) throw new RecipeException($"{specimen.Form} has states that do not exist in this recipe");
+                Put(centre + Vector3.Transform(specimen.Positions[k], turn), specimen.Elements[k], state);
+            }
+            foreach (var (i, j) in specimen.Bonds) Link(first + i, first + j);
+        }
         int element = 0;
         foreach (var e in Recipe.Elements.Values)
         {
@@ -251,12 +277,18 @@ public sealed unsafe partial class Engine : IDisposable
         bool farSide = Step / flood.Every % 2 == 0;
         ulong key = Noise.Key(Recipe.Seed, Step, 6);
         double width = Math.Min(flood.Fraction, 1) * 4294967295.0;
+        var separated = new List<int>();
         for (int i = 0; i < AtomCount; i++)
         {
             int* p = atoms.Position + 4 * i;
             uint x = farSide ? ~(uint)p[0] : (uint)p[0];
             if (x > width) continue;
-            while (atoms.BondCount[i] > 0) Unlink(i, atoms.Bonds[i * MaxBonds]);
+            if (atoms.BondCount[i] > 0) separated.Add(i);
+            while (atoms.BondCount[i] > 0)
+            {
+                separated.Add(atoms.Bonds[i * MaxBonds]);
+                Unlink(i, atoms.Bonds[i * MaxBonds]);
+            }
             atoms.Species[i] = startSpecies[atoms.Element[i]];
             RefreshTag(i);
             ulong a = Noise.Pair(key, (uint)atoms.Id[i], 1), b = Noise.Pair(key, (uint)atoms.Id[i], 2);
@@ -265,6 +297,7 @@ public sealed unsafe partial class Engine : IDisposable
             p[1] = (int)a;
             if (is3D) p[2] = (int)b;
         }
+        Family.Separated(CollectionsMarshal.AsSpan(separated));
         Rebuild();
         Settle(SettleStepsAfterFlood);
     }

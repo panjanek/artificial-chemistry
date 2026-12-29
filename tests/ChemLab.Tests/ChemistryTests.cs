@@ -54,6 +54,18 @@ public class ChemistryTests
     }
 
     [Test]
+    public void MembranesThatGrowByInsertionStayClosed([Values(1, 2)] int seed)
+    {
+        using var e = new Engine(Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "10b-cell-insertion.json"), [$"seed={seed}"]), 1);
+        e.Run(100_000);
+        var membrane = Enumerable.Range(0, e.AtomCount).Where(i => e.Rules.Elements[e.ElementOf(i)] == "M" && e.BondCount(i) > 0).ToList();
+        Assert.That(membrane, Has.Count.GreaterThan(250), "from 200");
+        Assert.That(membrane.Select(e.BondCount), Is.All.EqualTo(2), "no loose ends and no branches");
+        var a = new MoleculeAnalysis(e);
+        Assert.That(membrane.GroupBy(i => a.MoleculeOf[i]).Count(), Is.EqualTo(4));
+    }
+
+    [Test]
     public void ReplicatorAlsoWorksIn3D()
     {
         var a = Run("06-replicator-local", 50_000, "space.dim=3", "space.size=[20, 20, 20]");

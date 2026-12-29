@@ -21,7 +21,7 @@ public sealed class RecipeCheck
         if (atoms == 0) Warnings.Add("the recipe has no atoms");
         CheckReachable(recipe, rules);
         foreach (var (name, e) in recipe.Elements)
-            if (rules.Rules.Any(r => r.BondAfter && r.Relation != Relation.Bonded && (r.A == name || r.B == name)) && e.MaxBonds == 0)
+            if (rules.Rules.Any(r => r.AddsBondTo(name)) && e.MaxBonds == 0)
                 Warnings.Add($"{name} has maxBonds 0 but some rules bond it");
     }
 
@@ -31,7 +31,8 @@ public sealed class RecipeCheck
         for (int rel = 0; rel < 4; rel++)
             for (int a = 0; a < s; a++)
                 for (int b = a; b < s; b++) { int k = (rel * s + a) * s + b; count += rules.PairStart[k + 1] - rules.PairStart[k]; }
-        return count;
+        // Three-atom reactions with different outer atoms are listed in both orders.
+        return count + rules.Triples().Count(t => (t.first.bonded, t.first.species).CompareTo((t.second.bonded, t.second.species)) <= 0);
     }
 
     /// <summary>Follows the rules from the starting atoms. Ignores bonds and distances, so it may call too much reachable, never too little.</summary>
@@ -50,6 +51,14 @@ public sealed class RecipeCheck
         {
             changed = false;
             void Reach(int species) { if (!present[species]) { present[species] = true; changed = true; } }
+            foreach (var (middle, first, second, entry) in rules.Triples())
+            {
+                if (!present[middle] || !present[first.species] || !present[second.species]) continue;
+                possible[entry.Source] = true;
+                Reach(entry.NewA);
+                Reach(entry.NewB);
+                Reach(entry.NewC);
+            }
             for (int a = 0; a < s; a++)
             {
                 if (!present[a]) continue;

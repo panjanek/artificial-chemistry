@@ -21,6 +21,13 @@ public sealed class Image(int width, int height)
         for (int o = 0; o < Pixels.Length; o += 3) (Pixels[o], Pixels[o + 1], Pixels[o + 2]) = (r, g, b);
     }
 
+    public void FillRectangle(int x, int y, int width, int height, byte r, byte g, byte b)
+    {
+        for (int py = Math.Max(0, y); py < Math.Min(Height, y + height); py++)
+            for (int px = Math.Max(0, x); px < Math.Min(Width, x + width); px++)
+                (Pixels[(py * Width + px) * 3], Pixels[(py * Width + px) * 3 + 1], Pixels[(py * Width + px) * 3 + 2]) = (r, g, b);
+    }
+
     /// <summary>Copies another picture into this one with its top left corner at (x, y).</summary>
     public void Insert(Image other, int x, int y)
     {

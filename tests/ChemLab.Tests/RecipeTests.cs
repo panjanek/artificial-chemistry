@@ -63,6 +63,14 @@ public class RecipeTests
     [TestCase("A0 -> A300", "states go up to")]
     [TestCase("A + B0 -> A1-B1", "cannot read 'A + B0'")]
     [TestCase("A0 -> A1-B1", "one atom on the right")]
+    [TestCase("A0 + B0 + Na0 -> A1-B1", "three atoms on the right")]
+    [TestCase("A0 + B0 + A0 + B0 -> A1-B1-A1-B1", "at most three atoms")]
+    [TestCase("A0 ^ B0 + A0 -> A1-B1-A1", "only use '+' and '-'")]
+    [TestCase("A1-A1 + B0 -> A1-B1-A1", "which atom is which")]
+    [TestCase("A1-B1 + Na0 -> A1-B1-B1", "which atom is which")]
+    [TestCase("a:A1-A1 + B0 -> a:A1-B1-A1", "each has its own")]
+    [TestCase("a:A1-b:A1 + c:B0 -> a:A1-c:B1-a:A1", "same names on both sides")]
+    [TestCase("a:A1-b:A1 + c:B0 -> a:A1-b:B1-c:A1", "keep their element")]
     public void RuleMistakesNameTheRule(string rule, string expected) =>
         Assert.That(Message(() => WithRules("A0 + B0 -> A1-B1", rule)), Does.Contain("rule 2").And.Contain(expected));
 
@@ -109,6 +117,43 @@ public class RecipeTests
         var all = Reactions(new RuleSet(WithRules("x9-y9 -> x8+y8 @0.5")), Relation.Bonded);
         Assert.That(all, Is.Unique);
         Assert.That(all, Has.Count.EqualTo(9));
+    }
+
+    static List<string> Triples(params string[] rules)
+    {
+        var set = new RuleSet(WithRules(rules));
+        string Bonds(byte bonds) => string.Concat(new[] { (RuleSet.FirstPair, "ab"), (RuleSet.SecondPair, "bc"), (RuleSet.OuterPair, "ac") }.Where(p => (bonds & p.Item1) != 0).Select(p => p.Item2));
+        return set.Triples().Select(t => $"{set.SpeciesName(t.first.species)}{(t.first.bonded ? "-" : "+")}{set.SpeciesName(t.middle)}{(t.second.bonded ? "-" : "+")}{set.SpeciesName(t.second.species)} "
+            + $"{set.SpeciesName(t.entry.NewA)} {set.SpeciesName(t.entry.NewB)} {set.SpeciesName(t.entry.NewC)} {Bonds(t.entry.BondsAfter)}").ToList();
+    }
+
+    [Test]
+    public void ThreeAtomRulesWorkFromBothEnds() =>
+        Assert.That(Triples("A1-B1 + Na0 -> A0 + B2-Na3"), Is.EquivalentTo(new[] { "A1-B1+Na0 A0 B2 Na3 bc", "Na0+B1-A1 Na3 B2 A0 ab" }));
+
+    [Test]
+    public void SymmetricThreeAtomRulesAreNotCountedTwice()
+    {
+        Assert.That(Triples("A0 + B0 + A0 -> A1-B1-A1"), Is.EqualTo(new[] { "A0+B0+A0 A1 B1 A1 abbc" }));
+        Assert.That(Triples("x1-y2-z1 -> x1+y0+z1"), Is.Unique.And.Count.EqualTo(27));
+        // As with "A0 + A0 -> A1-A2", the probability is that of the group, no matter which of two equal atoms gets which part.
+        Assert.That(Triples("A0 + B0 + A0 -> A1-B1+A0"), Is.EqualTo(new[] { "A0+B0+A0 A1 B1 A0 ab" }));
+    }
+
+    [Test]
+    public void AtomsMayChangeTheirOrderInThreeAtomRules()
+    {
+        Assert.That(Triples("A1-B1 + Na0 -> A1-Na2-B3"), Has.Member("A1-B1+Na0 A1 B3 Na2 bcac"), "different elements need no names");
+        Assert.That(Triples("a:A1-b:A1 + c:A0 -> a:A1-c:A2-b:A3"), Is.EquivalentTo(new[] { "A1-A1+A0 A1 A3 A2 bcac", "A0+A1-A1 A2 A3 A1 abac" }));
+    }
+
+    [Test]
+    public void CheckUnderstandsThreeAtomRules()
+    {
+        var check = new RecipeCheck(WithRules("A0 + B0 + Na0 -> A1-B1-Na1", "A1-B1-Na1 -> A2+B2+Na2", "A3-B1-Na1 -> A2+B2+Na2"));
+        Assert.That(check.Warnings, Has.Count.EqualTo(1));
+        Assert.That(check.Warnings[0], Does.Contain("rule 3"));
+        Assert.That(check.Facts, Has.Some.Contains("expand to 3 concrete"));
     }
 
     [Test]

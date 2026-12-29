@@ -115,6 +115,12 @@ static class Colors
         return new(ToLinear(v >> 16), ToLinear(v >> 8 & 255), ToLinear(v & 255));
     }
 
+    public static (byte, byte, byte) ToBytes(Vector3 light)
+    {
+        static byte Channel(float v) => (byte)Math.Round(255 * Math.Pow(Math.Clamp(v, 0, 1), 1 / 2.2));
+        return (Channel(light.X), Channel(light.Y), Channel(light.Z));
+    }
+
     static float ToLinear(int value) => MathF.Pow(value / 255f, 2.2f);
 
     public static int Hash(string text)

@@ -13,6 +13,7 @@ namespace ChemLab;
 /// <item><c>summary.json</c> final numbers and warnings</item>
 /// <item><c>metrics.csv</c> overall numbers over time</item>
 /// <item><c>species.csv</c> the most common molecules over time</item>
+/// <item><c>family.csv</c> births and ends of copied molecules, with their parents</item>
 /// <item><c>snapshots/</c> complete states, always including the last one</item>
 /// <item><c>sheet.png</c>, <c>frames/</c>, <c>video.mp4</c> pictures, drawn by ChemLab.Render</item>
 /// </list>
@@ -22,6 +23,7 @@ public sealed class RunFolder
 {
     const string MetricsHeader = "step,time,freeAtoms,bonds,molecules,largest,meanSize,loops,rings,species,reactions,temperature";
     const string SpeciesHeader = "step,species,atoms,count";
+    const string FamilyHeader = "step,event,id,parent,generation,species";
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public string Path { get; }
@@ -37,14 +39,54 @@ public sealed class RunFolder
         {
             if (!replace) throw new RecipeException($"{path} already contains files; use --force to replace the run, or choose another folder with --out");
             if (!System.IO.File.Exists(folder.File("recipe.json"))) throw new RecipeException($"{path} does not look like a chemlab run, so it was not replaced");
-            foreach (var f in new[] { "summary.json", "metrics.csv", "species.csv", "sheet.png", "video.mp4" }) System.IO.File.Delete(folder.File(f));
-            if (Directory.Exists(folder.SnapshotFolder))
-                foreach (var f in Directory.EnumerateFiles(folder.SnapshotFolder, "step_*.snap")) System.IO.File.Delete(f);
-            folder.ClearFrames();
+            folder.Clear();
         }
         Directory.CreateDirectory(folder.SnapshotFolder);
         System.IO.File.WriteAllText(folder.File("recipe.json"), recipe.ToJson());
         return folder;
+    }
+
+    /// <summary>Deletes the results, but no files that chemlab did not write.</summary>
+    void Clear()
+    {
+        foreach (var f in new[] { "summary.json", "metrics.csv", "species.csv", "family.csv", "family.png", "growth.json", "sheet.png", "video.mp4" }) System.IO.File.Delete(File(f));
+        if (Directory.Exists(SnapshotFolder))
+            foreach (var f in Directory.EnumerateFiles(SnapshotFolder, "step_*.snap")) System.IO.File.Delete(f);
+        ClearFrames();
+    }
+
+    /// <summary>Deletes a run. Its folder stays if it contains other files, and nothing happens if it is not a run.</summary>
+    public static void Delete(string path)
+    {
+        var folder = new RunFolder(path);
+        if (!System.IO.File.Exists(folder.File("recipe.json"))) return;
+        folder.Clear();
+        System.IO.File.Delete(folder.File("recipe.json"));
+        foreach (string d in new[] { folder.SnapshotFolder, folder.File("frames"), path })
+            if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+    }
+
+    public void SaveJson(string name, object content) => System.IO.File.WriteAllText(File(name), JsonSerializer.Serialize(content, Json));
+
+    /// <summary>
+    /// A molecule of this kind, preferably from the given moment. If there is none, because all of them are busy copying
+    /// themselves, for example, one of the last copies is taken at its birth.
+    /// </summary>
+    public Specimen? FindSpecimen(Recipe recipe, Engine engine, MoleculeAnalysis analysis, string name)
+    {
+        if (Specimen.MostCommon(engine, analysis, name) is { } present) return present;
+        var births = ReadFamily().Where(e => e.Event == "copy" && e.Species == name && e.Step <= engine.Step).Select(e => e.Step).Distinct().TakeLast(3).ToList();
+        foreach (var earlier in Replay(recipe, births, 1))
+            if (Specimen.MostCommon(earlier, new MoleculeAnalysis(earlier), name) is { } born) return born;
+        return null;
+    }
+
+    /// <summary>The births and ends recorded so far.</summary>
+    public List<FamilyEvent> ReadFamily()
+    {
+        if (!System.IO.File.Exists(File("family.csv"))) throw new RecipeException($"{Path} has no family.csv; it was made by an older version, so run it again");
+        return System.IO.File.ReadLines(File("family.csv")).Skip(1).Select(l => l.Split(','))
+            .Select(c => new FamilyEvent(long.Parse(c[0]), c[1], int.Parse(c[2]), int.Parse(c[3]), int.Parse(c[4]), c[5])).ToList();
     }
 
     public static (RunFolder folder, Recipe recipe) Open(string path, IEnumerable<string>? overrides = null)
@@ -117,6 +159,7 @@ public sealed class RunFolder
         using var engine = new Engine(recipe, threads);
         System.IO.File.WriteAllText(File("metrics.csv"), MetricsHeader + "\n");
         System.IO.File.WriteAllText(File("species.csv"), SpeciesHeader + "\n");
+        System.IO.File.WriteAllText(File("family.csv"), FamilyHeader + "\n");
         return Execute(engine, recipe.Steps, atStart: true, progress, visits);
     }
 
@@ -127,7 +170,8 @@ public sealed class RunFolder
         using var engine = LoadSnapshot(recipe, threads);
         recipe.Steps = engine.Step + moreSteps;
         System.IO.File.WriteAllText(File("recipe.json"), recipe.ToJson());
-        foreach (var name in new[] { "metrics.csv", "species.csv" })
+        if (!System.IO.File.Exists(File("family.csv"))) System.IO.File.WriteAllText(File("family.csv"), FamilyHeader + "\n"); // run by an older version
+        foreach (var name in new[] { "metrics.csv", "species.csv", "family.csv" })
         {
             var lines = System.IO.File.ReadAllLines(File(name));
             var kept = lines.Take(1).Concat(lines.Skip(1).Where(l => long.TryParse(l.Split(',')[0], out long s) && s <= engine.Step));
@@ -145,7 +189,13 @@ public sealed class RunFolder
         double computing = 0;
         using (var metrics = new StreamWriter(File("metrics.csv"), append: true) { NewLine = "\n" })
         using (var species = new StreamWriter(File("species.csv"), append: true) { NewLine = "\n" })
+        using (var family = new StreamWriter(File("family.csv"), append: true) { NewLine = "\n" })
         {
+            void WriteFamily()
+            {
+                foreach (var f in engine.Family.TakeEvents()) family.WriteLine($"{f.Step},{f.Event},{f.Id},{f.Parent},{f.Generation},{f.Species}");
+                family.Flush();
+            }
             void Measure()
             {
                 analysis = new MoleculeAnalysis(engine);
@@ -154,6 +204,7 @@ public sealed class RunFolder
                 foreach (var (name, count, atoms) in analysis.MostCommon(output.SpeciesLimit)) species.WriteLine($"{engine.Step},{name},{atoms},{count}");
                 metrics.Flush(); // so that a running simulation can be watched
                 species.Flush();
+                WriteFamily();
                 if (!double.IsFinite(temperature) || temperature > 20 * Math.Max(0.1, engine.Recipe.Physics.Temperature))
                     throw new RecipeException($"the simulation became unstable at step {engine.Step} (temperature {temperature:0.#}); use a smaller physics.dt or weaker forces");
                 progress?.Invoke(new Progress(engine.Step, lastStep, clock.Elapsed, analysis, engine));
@@ -170,13 +221,17 @@ public sealed class RunFolder
                 engine.Run(next - engine.Step);
                 computing += clock.Elapsed.TotalSeconds - before;
                 if (next % output.MetricsEvery == 0 || next == lastStep) Measure();
-                if (next == lastStep || (output.SnapshotEvery > 0 && next % output.SnapshotEvery == 0)) SaveSnapshot(engine);
+                if (next == lastStep || (output.SnapshotEvery > 0 && next % output.SnapshotEvery == 0))
+                {
+                    WriteFamily(); // a snapshot does not contain the events up to its own step
+                    SaveSnapshot(engine);
+                }
                 if (visits?.Steps.Contains(next) == true) visits.Visit(engine);
             }
             if (firstStep == lastStep) SaveSnapshot(engine);
         }
         var summary = Summarise(engine, analysis ?? new MoleculeAnalysis(engine), clock.Elapsed.TotalSeconds, computing / Math.Max(1, engine.Step - firstStep));
-        System.IO.File.WriteAllText(File("summary.json"), JsonSerializer.Serialize(summary, Json));
+        SaveJson("summary.json", summary);
         return summary;
     }
 
@@ -206,7 +261,7 @@ public sealed class RunFolder
         string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
         return new Summary(recipe.Name, version, recipe.Seed, recipe.Space.Dim, engine.AtomCount, engine.Step, engine.ReactionCount,
             Math.Round(temperature, 3), a.FreeAtoms, a.Molecules, a.Largest, Math.Round(a.MeanSize, 2), a.Loops, a.Rings, a.Species.Count,
-            a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), rules, warnings,
+            a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), engine.Family.Copied.Take(10).ToList(), rules, warnings,
             engine.ThreadCount, Math.Round(seconds, 2), Math.Round(secondsPerStep * 1e6, 1));
     }
 }
@@ -225,5 +280,5 @@ public sealed record RuleUse(string Rule, long Fired);
 
 public sealed record Summary(string Name, string Version, int Seed, int Dim, int Atoms, long Steps, long Reactions,
     double Temperature, int FreeAtoms, int Molecules, int Largest, double MeanSize, int Loops, int Rings, int SpeciesCount,
-    List<SpeciesUse> MostCommon, List<RuleUse> Rules, List<string> Warnings,
+    List<SpeciesUse> MostCommon, List<Copying> Copied, List<RuleUse> Rules, List<string> Warnings,
     int Threads, double Seconds, double MicrosecondsPerStep);

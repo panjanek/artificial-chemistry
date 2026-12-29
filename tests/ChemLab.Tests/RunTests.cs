@@ -15,7 +15,7 @@ public class RunTests
     public void DeleteFolder() => Directory.Delete(root, recursive: true);
 
     /// <summary>Uses every feature at once: attraction, soft atoms, stiffness, all kinds of rules, floods and mutation.</summary>
-    static Recipe Everything(int dim, int seed = 5) => Recipe.Parse($$"""
+    internal static Recipe Everything(int dim, int seed = 5) => Recipe.Parse($$"""
         {
           "name": "everything", "seed": {{seed}}, "steps": 3000,
           "space": { "dim": {{dim}}, "size": [{{(dim == 2 ? "60, 50" : "15, 14, 16")}}] },
@@ -23,7 +23,8 @@ public class RunTests
           "elements": { "A": { "count": 400, "maxBonds": 3 }, "B": { "count": 400 }, "C": { "count": 300 } },
           "attraction": [ { "between": ["C", "C"], "strength": 0.8, "range": 0.5 } ],
           "molecules": [ { "structure": "A1-B1-C1", "count": 20 }, { "ring": "C2", "size": 12, "inside": ["A1-B1"], "count": 2 } ],
-          "rules": [ "x0 + y0 -> x1-y1 @0.05", "x1-y1 -> x0+y0 @0.01", "x1 + y0 -> x2-y1 @0.1", "x1 ^ y1 -> x3-y3 @0.1", "x3 ~ y2 -> x1+y1 @0.1", "x3 -> x1 @0.01" ],
+          "rules": [ "x0 + y0 -> x1-y1 @0.05", "x1-y1 -> x0+y0 @0.01", "x1 + y0 -> x2-y1 @0.1", "x1 ^ y1 -> x3-y3 @0.1", "x3 ~ y2 -> x1+y1 @0.1", "x3 -> x1 @0.01",
+                     "a:x1-b:y1 + c:A0 -> a:x1-c:A1-b:y1 @0.02", "x1-y1 + z0 -> x0 + y1-z1 @0.02" ],
           "environment": { "mutation": 0.00001, "flood": { "every": 700, "fraction": 0.3 } },
           "output": { "metricsEvery": 500, "snapshotEvery": 1000 }
         }
@@ -98,7 +99,7 @@ public class RunTests
         Assert.Throws<RecipeException>(() => Engine.Load(other, new MemoryStream(StateAfter(Everything(2), 1, 1))));
     }
 
-    static readonly string[] RepeatableFiles = ["recipe.json", "metrics.csv", "species.csv", "snapshots/step_000000001000.snap", "snapshots/step_000000002000.snap", "snapshots/step_000000003000.snap"];
+    static readonly string[] RepeatableFiles = ["recipe.json", "metrics.csv", "species.csv", "family.csv", "snapshots/step_000000001000.snap", "snapshots/step_000000002000.snap", "snapshots/step_000000003000.snap"];
 
     static void AssertSameFiles(string a, string b, IEnumerable<string> files)
     {

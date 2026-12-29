@@ -9,7 +9,8 @@ namespace ChemLab;
 /// </summary>
 public sealed unsafe partial class Engine
 {
-    static ReadOnlySpan<byte> SnapshotHeader => "CHEMLAB1"u8;
+    static ReadOnlySpan<byte> SnapshotHeader => "CHEMLAB2"u8;
+    static ReadOnlySpan<byte> OldSnapshotHeader => "CHEMLAB1"u8; // without the family record
 
     public void Save(Stream stream)
     {
@@ -30,12 +31,15 @@ public sealed unsafe partial class Engine
             w.Write((byte)BondCount(i));
             for (int k = 0; k < BondCount(i); k++) w.Write(Bond(i, k));
         }
+        Family.Save(w);
     }
 
     public static Engine Load(Recipe recipe, Stream stream, int threads = 0)
     {
         var header = new byte[SnapshotHeader.Length];
-        if (stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length || !SnapshotHeader.SequenceEqual(header))
+        bool complete = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length;
+        bool old = OldSnapshotHeader.SequenceEqual(header);
+        if (!complete || !(old || SnapshotHeader.SequenceEqual(header)))
             throw new RecipeException("this is not a chemlab snapshot");
         using var unpacked = new DeflateStream(stream, CompressionMode.Decompress, leaveOpen: true);
         using var r = new BinaryReader(unpacked, Encoding.UTF8);
@@ -60,6 +64,7 @@ public sealed unsafe partial class Engine
             for (int k = 0; k < e.atoms.BondCount[i]; k++) e.atoms.Bonds[i * MaxBonds + k] = r.ReadInt32();
             e.RefreshTag(i);
         }
+        e.Family = old ? new Family(e) : Family.Load(e, r);
         e.RebuildFromReference();
         return e;
     }

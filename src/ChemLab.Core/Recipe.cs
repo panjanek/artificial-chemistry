@@ -59,6 +59,9 @@ public sealed class Recipe
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
+    /// <summary>An independent copy that can be changed.</summary>
+    public Recipe Copy() => JsonSerializer.Deserialize<Recipe>(ToJson(), Json)!;
+
     static void Override(JsonNode root, string assignment)
     {
         var parts = assignment.Split('=', 2);

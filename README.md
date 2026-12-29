@@ -27,6 +27,9 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 |---|---|
 | `chemlab run <recipe.json>` | Simulate and save the results in a folder |
 | `chemlab resume <run folder> --steps 1e6` | Continue from the latest snapshot, exactly as if the run had never stopped |
+| `chemlab sweep <recipe.json>` | Run many variants of a recipe with several seeds and compare them |
+| `chemlab growth <run folder>` | Test which molecules of a run copy themselves |
+| `chemlab family <run folder>` | Show and draw who descends from whom |
 | `chemlab sheet <run folder>` | Redraw the overview, for example in other colours |
 | `chemlab render <run folder>` | Save single pictures (PNG) |
 | `chemlab video <run folder>` | Make a video (MP4) |
@@ -70,6 +73,10 @@ An atom has an element, which never changes, and a state, which rules can change
 | `A1 ^ A2 -> A2-A3` | Not bonded to each other, but both bonded to the same atom |
 | `x3 ~ y6 -> x2-y3` | Not bonded, but connected through at most three bonds. `x`, `y`: any element; the same letter means the same element |
 | `A5 -> A0 @0.01` | One atom changes by itself |
+| `A1-B1 + C0 -> A0 + B1-C1` | Three atoms; the middle one touches or is bonded to both others. Here a bond moves from A to C |
+| `a:M1-b:M1 + c:M0 -> a:M1-c:M1-b:M1` | Names tell which atom is which when the order changes. Here an atom is inserted into a chain |
+
+Of three atoms, exactly those joined by `-` are bonded, before and after. `^` and `~` work only between two atoms.
 
 There is a reaction round every 5 steps (`reactions.every`), and an atom reacts at most once per round.
 
@@ -82,14 +89,42 @@ Each run gets a folder, by default `runs/<name>-s<seed>`:
 | `summary.json` | Final numbers, how often each rule fired, and warnings |
 | `metrics.csv` | Free atoms, bonds, molecule sizes, loops, rings, reactions and temperature over time |
 | `species.csv` | The most common molecules over time |
+| `family.csv` | Births and ends of molecules that were built on a parent |
 | `recipe.json` | The exact settings used |
 | `snapshots/` | Complete states; the last one is always saved |
 | `sheet.png` | Overview of the run. After `resume` it shows the added part; `chemlab sheet` draws all of it |
 | `frames/`, `video.mp4` | Written by `render` and `video`, which replace earlier ones |
+| `growth.json`, `family.png` | Written by `growth` and `family` |
 
 The same recipe and seed give identical files, whatever the number of threads. This holds on one machine and program version; a different processor type or .NET version may round differently.
 
 Molecules are named by structure: `EABF` is a chain, `ring:AAAA` a ring, `tree:A4B1#5e0c` a branched molecule, and `net2:A5B4#91ab` one with two loops. The code after `#` tells different shapes with the same composition apart.
+
+## Exploring
+
+### Sweep and controls
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/07-replicator-proofreading.json --controls --steps 60000
+```
+
+`--controls` adds the recipe without each of its rules in turn, and without its starting molecules. This shows what each rule is good for. `--vary` tries other values; several of them are combined with each other:
+
+| Example | Values |
+|---|---|
+| `--vary physics.temperature=0.8,1,1.2` | These three |
+| `--vary physics.temperature=0.8..1.4:4` | Four, evenly spaced |
+| `--vary environment.mutation=0.0001..0.01:3log` | Three, each larger by the same factor |
+
+Every variant runs with four seeds unless `--seeds` says otherwise. The sweep's folder contains `variants.csv` (averages, lowest and highest values), `runs.csv` (one line per run), `sheet.png` (the last moment of each variant with seed 1), and an ordinary run folder for each run, such as `v02-s3`.
+
+A `*` in the table means that all values lie above or below all values of the first variant. With four seeds, this happens by chance once in 35 comparisons, so a large table will contain a few false ones. Use more seeds for anything that matters.
+
+### Which molecules copy themselves?
+
+`run` records who descends from whom: if a molecule builds another one on itself from free atoms and lets go of it, it becomes a parent. `family` sums this up and draws a tree. Things that merely break and grow, such as polymers, also leave traces there, so descent alone is no proof.
+
+`growth` is the proof. It places a few copies of a molecule in a fresh soup of free atoms, and runs the same soup without them. If the molecule appears only where it was placed, it copies itself. If it appears in both, it forms by itself. Without `--molecule`, it chooses the most copied and most common molecules. `sweep` runs this test automatically and lists what it finds under "replicator".
 
 ## Pictures and videos
 
@@ -118,4 +153,4 @@ Nothing has to be planned before a run. Because a run depends only on its recipe
 dotnet test -c Release
 ```
 
-They cover the rule language, forces against a slow reference calculation, diffusion and temperature against theory, reaction rates, repeatability, snapshots, the behaviour of the main recipes, and the pictures and videos.
+They cover the rule language, forces against a slow reference calculation, diffusion and temperature against theory, reaction rates, repeatability, snapshots, the family record, the growth test, sweeps, the behaviour of the main recipes, and the pictures and videos.

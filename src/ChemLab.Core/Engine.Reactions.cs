@@ -31,6 +31,7 @@ public sealed unsafe partial class Engine
         for (int c = 0; c < chunkCount; c++) (agreed[c], single[c]) = ([], []);
         reactionRadiusSquared = Recipe.Reactions.Radius * Recipe.Reactions.Radius;
         (proposeJob, agreeJob) = (Propose, Agree);
+        InitTriples();
     }
 
     bool CanReactUnbonded(int elementA, int elementB)
@@ -38,7 +39,10 @@ public sealed unsafe partial class Engine
         int n = Rules.StateCount, s = Rules.SpeciesCount;
         for (int a = elementA * n; a < (elementA + 1) * n; a++)
             for (int b = elementB * n; b < (elementB + 1) * n; b++)
+            {
                 if ((Rules.PairMask[a * s + b] & ~RuleSet.BondedBit) != 0) return true;
+                if (Rules.HasTriples && ((Rules.TripleMask[a * s + b] | Rules.TripleMask[b * s + a]) & RuleSet.ApartBit) != 0) return true;
+            }
         return false;
     }
 
@@ -46,7 +50,9 @@ public sealed unsafe partial class Engine
     {
         pairKey = Noise.Key(Recipe.Seed, Step, 4);
         singleKey = Noise.Key(Recipe.Seed, Step, 7);
+        tripleKey = Noise.Key(Recipe.Seed, Step, 8);
         workers.Run(chunkCount, proposeJob);
+        if (Rules.HasTriples) SettleOffers();
         workers.Run(chunkCount, agreeJob);
         for (int c = 0; c < chunkCount; c++)
         {
@@ -59,19 +65,29 @@ public sealed unsafe partial class Engine
                 atoms.Species[a] = rule.NewA;
                 atoms.Species[b] = rule.NewB;
                 bool bonded = AreBonded(a, b);
-                if (rule.BondAfter && !bonded) Link(a, b); else if (!rule.BondAfter && bonded) Unlink(a, b);
+                if (rule.BondAfter && !bonded)
+                {
+                    Link(a, b);
+                    Family.Joined(a, b);
+                }
+                else if (!rule.BondAfter && bonded)
+                {
+                    Unlink(a, b);
+                    Family.Separated([a, b]);
+                }
                 RefreshTag(a);
                 RefreshTag(b);
                 Fired[rule.Source]++;
                 ReactionCount++;
             }
         }
+        if (Rules.HasTriples) ReactInTriples();
         for (int c = 0; c < chunkCount; c++)
         {
             foreach (var (i, entry) in single[c])
             {
                 int j = favourite[i];
-                if (j >= 0 && favourite[j] == i) continue; // it has just reacted with a partner
+                if (j == InTriple || (j >= 0 && favourite[j] == i)) continue; // it has just reacted with others
                 ref var rule = ref Rules.SingleEntries[entry];
                 atoms.Species[i] = rule.NewA;
                 RefreshTag(i);
@@ -87,6 +103,12 @@ public sealed unsafe partial class Engine
         int* list = lists[chunk].Pointer;
         int species = Rules.SpeciesCount;
         single[chunk].Clear();
+        bool triples = Rules.HasTriples;
+        if (triples)
+        {
+            offers[chunk].Clear();
+            for (int i = from; i < to; i++) highest[i] = 0;
+        }
         for (int i = from; i < to; i++)
         {
             favourite[i] = -1;
@@ -119,6 +141,11 @@ public sealed unsafe partial class Engine
             }
             if ((open & RuleSet.BondedBit) != 0)
                 for (int k = 0; k < atoms.BondCount[i]; k++) Consider(i, atoms.Bonds[i * MaxBonds + k], Relation.Bonded, ref best);
+            if (triples)
+            {
+                if ((open & RuleSet.MiddleBit) != 0) ConsiderTriples(i, chunk, ref best);
+                highest[i] = best;
+            }
             if ((open & RuleSet.SingleBit) != 0)
                 for (int q = Rules.SingleStart[si]; q < Rules.SingleStart[si + 1]; q++)
                     if (Noise.Pair(singleKey, (uint)atoms.Id[i], (uint)q) >> 32 < Rules.SingleEntries[q].Threshold) { single[chunk].Add((i, q)); break; }

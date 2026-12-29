@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed; see section 12. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -104,7 +104,7 @@ These are partly designed: I wrote the rules and placed the first molecules.
 
 A script invented 27 random rule sets and scored each one by "many identical copies of molecules with 4 or more atoms". Working replicators score 0.66 and jammed ones 0. The best random chemistry scored 0.95, but it only made 108 copies of `ABBA` that then stopped. That is self-assembly, not replication.
 
-So the approach works technically, but the score also needs a **growth test**: does the molecule speed up its own production? Nine of the 27 runs were cut short by the busy machine, so treat this as a proof of concept only.
+So the approach works technically, but the score also needs a **growth test**: does the molecule speed up its own production? (It exists now, see section 13.) Nine of the 27 runs were cut short by the busy machine, so treat this as a proof of concept only.
 
 ## 5. 2D or 3D
 
@@ -147,11 +147,12 @@ A1-B1   -> A0 + B0 @1e-4   bond breaks
 A1 ^ A2 -> A2-A3           not bonded, but both bonded to the same atom
 x3 ~ y6 -> x2-y3           connected within 3 bonds; x, y = any type (same letter = same type)
 A5      -> A0 @0.01        change by itself
+A1-B1 + C0 -> A0 + B1-C1   three atoms, added in step 3
 ```
 
-All of this works in the prototype. Extensions the experiments showed to be needed:
+Extensions the experiments showed to be needed:
 
-1. **Three-atom rules**, for example `M1-M1 + M0 -> M1-M1-M1`. Inserting an atom in one move would remove the cause of the torn membranes.
+1. **Three-atom rules** — done. `a:M1-b:M1 + c:M0 -> a:M1-c:M1-b:M1` inserts an atom in one move, and membranes no longer tear (section 13).
 2. **State sets**, `y{1-9}` or `y*`. The predator needed nine nearly identical lines.
 3. **"Not connected nearby"** as a condition, so an enzyme does not attack its own molecule.
 4. **Named states** (`A.end` instead of `A2`), to keep larger chemistries readable.
@@ -160,7 +161,7 @@ Attraction, stiffness and number of bonds per element are physical settings in t
 
 ## 8. The new application
 
-The design as proposed. Everything except `sweep` and `events.bin` exists now; the [README](../README.md) describes how to use them.
+The design as proposed. All of it exists now, with `family.csv` in place of `events.bin`; the [README](../README.md) describes how to use it. Step 3 added `growth` and `family`.
 
 ```
 chemlab run recipe.json [--set kT=1.2] [--seed 7] [--out runs/x]    simulate
@@ -182,7 +183,7 @@ chemlab bench                                                       speed test
 | `summary.json` | Final numbers and warnings. Claude reads this first. |
 | `metrics.csv` | Bonds, sizes, rings, temperature and reaction rate over time |
 | `species.csv` | Count of each distinct molecule over time |
-| `events.bin` | Every reaction, for family trees of replicators |
+| `family.csv` | Births and ends, for family trees of replicators. Replaces the planned list of every reaction, which would be larger and is not needed: any run can be repeated exactly. |
 | `snapshots/` | Full state, for resuming and re-rendering |
 | `frames/`, `sheet.png` | Images, and one overview sheet of the whole run |
 
@@ -204,13 +205,13 @@ chemlab bench                                                       speed test
 |---|---|---|
 | **1. Core** — done, see section 11 | New solution, rule parser + `check`, 2D/3D physics, `run`, metrics, species, snapshots, tests | Recipes 01–03 and 08 give the results above; the same seed gives an identical run |
 | **2. Pictures** — done, see section 12 | `render`, `video`, overview sheet, colouring by molecule or state, 3D depth cues | One command turns a run into an MP4 |
-| **3. Exploration** | `sweep`, controls, growth test, family trees, three-atom rules and the other extensions | Replicators are detected automatically without naming them |
+| **3. Exploration** — done, see section 13 | `sweep`, controls, growth test, family trees, three-atom rules. The other extensions in section 7 are still open. | Replicators are detected automatically without naming them |
 | **4. Speed** — done with step 1 | Multi-threading, vectorised forces, final benchmark, decision on a GPU backend | Measured on an idle machine |
 | **5. Evolution** | Food supply, tunable mutation, letters with functions, predators and prey that coexist | A longer strand beats a shorter one because of what it does |
 | **6. Cells** | Membrane material made by the genome, growth, division; then an inner compartment as a nucleus | A cell divides and both halves carry a genome |
 | **7. Emergence** | Random and guided search, unseeded soups, long runs | A replicator nobody designed |
 
-Steps 1 and 2 are low risk. Cell division (6) and undesigned replicators (7) are open research; the literature shows both are possible in similar systems.
+Cell division (6) and undesigned replicators (7) are open research; the literature shows both are possible in similar systems.
 
 **Chemistries to try next (not tested yet):** alternating copolymers (`ABAB`), rings of a fixed size through stiffness, stars around a multi-bond centre, a two-molecule cycle in which each helps make the other, vesicles that produce their own lipids (Cabaret), and hydrogen-bond-like weak pairing between strands.
 
@@ -292,3 +293,69 @@ By default a video shows the whole run in 30 seconds. Growth and large structure
 **Speed** on the idle machine: 8 ms for a 1080 x 1080 frame of the cell recipe, 11 ms for a 1080 x 810 frame of the 3D lipids. A 30-second video of the cell recipe takes 18 seconds and is 40 MB; random motion compresses badly, and `--quality 28` makes it smaller.
 
 **Useful for analysis:** colouring by species separates the predators from their prey, and colouring by molecule lets you follow each membrane. Still, a picture is no proof. In recipe 10 with seed 1, the red membrane looks closed at step 36,364, but its bonds show that it has already torn (its largest loop has 5 atoms). The other three stay closed to the end, with loops of 117 to 127 atoms.
+
+## 13. Step 3: tools for exploration
+
+New: `sweep` with automatic controls, a record of descent with the command `family`, the growth test, and rules for three atoms. The [README](../README.md#exploring) explains their use.
+
+### Replicators are found without naming them
+
+`sweep` looks at which molecules were copied from parent to child, and puts the most copied ones through the growth test. The program knows only the rules, not which molecule is supposed to replicate.
+
+| Recipe | Seeds | Steps | Reported as replicator |
+|---|---|---|---|
+| 01 chain, 02 polymer, 03 gel | 6 each | 100,000 | none |
+| 04 lipids in 3D | 4 | 8,000 | none |
+| 05 Hutton's rules as published | 12 | 400,000 | `EF` 3, `EAF` 1, `EABF` 1, none 7 |
+| 06 with context | 12 | 400,000 | `EABF` 6, none 6 |
+| 07 with proofreading | 6 | 100,000 | `EABF` 6 of 6 |
+| 08 selection | 6 | 100,000 | `EAF` 6 of 6 |
+| 09 predator | 6 | 100,000 | `EGF`, the predator, 6 of 6 |
+| 09b without the attack | 6 | 100,000 | `EBF`, the prey, 6 of 6 |
+| 10 cell | 6 | 100,000 | `EAF` 6 of 6 |
+
+In recipes 05 and 06, "none" mostly means that the first strand jammed before it made a copy, so there was nothing to find. With 96 seeds of recipe 06, 43 had made no copy after 100,000 steps.
+
+**Hard cases.** A polymer whose bonds keep breaking looks like a replicator to the family record: pieces break off, and new atoms join them. It counted 346 "copies" of `AA` over 5 generations. The growth test was not fooled. `AA` was just as common without a seed, and the verdict was "forms by itself" for all four molecules tested. The same goes for a gel with fast bonds. Half-built copies are recognised as well, as "a stage in the copying of `EABF`".
+
+### A takeover, seen in the family tree
+
+![Family tree of recipe 05, seed 1](media/step3-family.png)
+
+Recipe 05, seed 1. Time runs to the right, and each line is one molecule. The first strands of `EABF` (magenta) jam for most of the run. When they come free, a copying error produces `EAF` (green), and another error in that line produces `EF` (blue), which ends up with more members than all others together. The growth test explains why (three trials each, four strands at the start):
+
+| Strand | Time to multiply at least eightfold |
+|---|---|
+| `EF` | 4,000–8,000 steps |
+| `EBF` | 12,000–20,000 steps |
+| `EAF` | 16,000–20,000 steps |
+| `EABF` | not reached; four- to almost eightfold after 350,000–480,000 steps |
+
+This is evolution by mutation and selection, but in the direction section 8 warns about: shorter is faster, and nothing rewards a longer strand. That is the subject of step 5.
+
+### Controls
+
+![The replicator recipe without each of its rules](media/step3-controls.png)
+
+Recipe 07 without each of its nine rules in turn, 4 seeds, 60,000 steps: 44 runs in 10 seconds. Every rule is needed. Without any one of eight of them there is not a single copy. Without the ninth, the proofreading rule, there are 4 copies on average instead of 123.
+
+### Three-atom rules stop membranes from tearing
+
+Recipe 10 grows its membranes with four rules for two atoms, which leave the ring open for a moment. Recipe 10b does the same with one rule for three atoms. 12 seeds with 4 membranes each, 300,000 steps, checked by the largest closed loop of each membrane:
+
+| Growth rule | Torn membranes | Mean size at the end (50 at the start) |
+|---|---|---|
+| Four pair rules (recipe 10) | 5 of 48 | 112 |
+| Insertion, probability 0.0002 (recipe 10b) | **0 of 48** | 109 |
+| Insertion, 0.0005 | 0 of 48 | 124 |
+| Insertion, 0.002 | 0 of 48 | 125 |
+
+This confirms the explanation in section 4.3. With insertion in one move, a ring cannot open at all, however fast it grows.
+
+### Cost and limits
+
+- Recipes without three-atom rules give exactly the same numbers as before. The family record costs about 1% of the speed on average (between 7% faster and 6% slower, mostly noise). Recipe 10b runs up to 7% slower than recipe 10.
+- The growth test compares structures by name and treats a molecule as a whole. A pair of different molecules that make each other would be reported only through its members.
+- A molecule passes if it triples while the unseeded soup makes at most a quarter as many. A very slow replicator can be missed: recipe 06 was, until `sweep` was allowed three attempts.
+- The `*` in sweep tables is a rough guide, not a statistical test that accounts for the number of comparisons.
+- 166 automatic tests cover all of this.

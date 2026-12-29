@@ -31,7 +31,6 @@ public sealed class MoleculeAnalysis
     /// <summary>Count and size of each distinct molecule.</summary>
     public Dictionary<string, (int count, int atoms)> Species { get; } = [];
 
-    readonly Engine engine;
     readonly List<string> names = [];
 
     /// <summary>Name of the molecule that contains the atom; empty for a free atom.</summary>
@@ -39,7 +38,6 @@ public sealed class MoleculeAnalysis
 
     public MoleculeAnalysis(Engine engine)
     {
-        this.engine = engine;
         int n = engine.AtomCount;
         MoleculeOf = new int[n];
         Array.Fill(MoleculeOf, -1);
@@ -59,26 +57,24 @@ public sealed class MoleculeAnalysis
             }
             members.Clear();
             members.Add(first);
-            int ends = 0, mostBonds = 0;
             for (int m = 0; m < members.Count; m++)
             {
-                int i = members[m], bonds = engine.BondCount(i);
-                ends += bonds;
-                mostBonds = Math.Max(mostBonds, bonds);
-                for (int k = 0; k < bonds; k++)
+                int i = members[m];
+                for (int k = 0; k < engine.BondCount(i); k++)
                 {
                     int j = engine.Bond(i, k);
                     if (MoleculeOf[j] < 0) { MoleculeOf[j] = id; members.Add(j); }
                 }
             }
-            int size = members.Count, loops = ends / 2 - size + 1;
+            var (bonds, mostBonds) = CountBonds(engine, members);
+            int size = members.Count, loops = bonds - size + 1;
             Molecules++;
-            Bonds += ends / 2;
+            Bonds += bonds;
             Loops += loops;
             Largest = Math.Max(Largest, size);
             squares += (long)size * size;
             if (loops == 1 && mostBonds == 2) Rings++;
-            string name = Name(members, loops, mostBonds);
+            string name = Name(engine, members);
             names.Add(name);
             Species[name] = (Species.GetValueOrDefault(name).count + 1, size);
         }
@@ -89,54 +85,68 @@ public sealed class MoleculeAnalysis
         .OrderByDescending(s => s.Value.count).ThenByDescending(s => s.Value.atoms).ThenBy(s => s.Key, StringComparer.Ordinal)
         .Take(limit).Select(s => (s.Key, s.Value.count, s.Value.atoms));
 
-    string Name(List<int> members, int loops, int mostBonds)
+    static (int all, int most) CountBonds(Engine engine, List<int> members)
     {
+        int ends = 0, most = 0;
+        foreach (int i in members) (ends, most) = (ends + engine.BondCount(i), Math.Max(most, engine.BondCount(i)));
+        return (ends / 2, most);
+    }
+
+    /// <summary>The name of the molecule made of exactly these atoms (current indices).</summary>
+    /// <param name="withStates">Distinguish atoms by their state as well, as in E8-A1-B1-F1.</param>
+    public static string Name(Engine engine, List<int> members, bool withStates = false)
+    {
+        int LabelOf(int atom) => withStates ? engine.ElementOf(atom) * engine.Rules.StateCount + engine.StateOf(atom) : engine.ElementOf(atom);
+        string Text(int label) => withStates ? engine.Rules.SpeciesName(label) : engine.Rules.Elements[label];
+        string separator = !withStates && engine.Rules.Elements.All(e => e.Length == 1) ? "" : "-";
+        string Spell(IEnumerable<int> labels) => string.Join(separator, labels.Select(Text));
+
+        var (bonds, mostBonds) = CountBonds(engine, members);
+        int loops = bonds - members.Count + 1;
         bool line = mostBonds <= 2, ring = line && loops == 1;
         if (line && members.Count <= LongestSpelling)
         {
-            var sequence = Walk(ring ? members[0] : members.First(i => engine.BondCount(i) == 1), members.Count);
-            return ring ? "ring:" + SmallestRotation(sequence) : Smallest(Spell(sequence), Spell(Enumerable.Reverse(sequence)));
+            var sequence = Walk(engine, ring ? members[0] : members.First(i => engine.BondCount(i) == 1), members.Count).Select(LabelOf).ToList();
+            return ring ? "ring:" + SmallestRotation(sequence, Spell) : Smallest(Spell(sequence), Spell(Enumerable.Reverse(sequence)));
         }
         string kind = ring ? "ring" : line ? "chain" : loops == 0 ? "tree" : "net" + loops;
-        var composition = members.GroupBy(engine.ElementOf).OrderBy(g => g.Key).Select(g => engine.Rules.Elements[g.Key] + g.Count());
-        return $"{kind}:{string.Concat(composition)}#{StructureCode(members):x4}";
+        var composition = members.GroupBy(LabelOf).OrderBy(g => g.Key).Select(g => withStates ? $"{Text(g.Key)}x{g.Count()} " : Text(g.Key) + g.Count());
+        return $"{kind}:{string.Concat(composition).TrimEnd()}#{StructureCode(engine, members, LabelOf):x4}";
     }
 
-    List<int> Walk(int start, int length)
+    /// <summary>The atoms of a chain or ring in the order in which they are bonded.</summary>
+    static List<int> Walk(Engine engine, int start, int length)
     {
-        var elements = new List<int>(length);
-        for (int current = start, previous = -1; elements.Count < length;)
+        var atoms = new List<int>(length);
+        for (int current = start, previous = -1; atoms.Count < length;)
         {
-            elements.Add(engine.ElementOf(current));
+            atoms.Add(current);
             int next = -1;
             for (int k = 0; k < engine.BondCount(current); k++)
                 if (engine.Bond(current, k) != previous) { next = engine.Bond(current, k); break; }
             (previous, current) = (current, next);
         }
-        return elements;
+        return atoms;
     }
-
-    string Spell(IEnumerable<int> elements) =>
-        string.Join(engine.Rules.Elements.All(e => e.Length == 1) ? "" : "-", elements.Select(e => engine.Rules.Elements[e]));
 
     static string Smallest(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? a : b;
 
-    string SmallestRotation(List<int> ring)
+    static string SmallestRotation(List<int> ring, Func<IEnumerable<int>, string> spell)
     {
         string? best = null;
         for (int shift = 0; shift < ring.Count; shift++)
         {
             var turned = Enumerable.Range(0, ring.Count).Select(k => ring[(k + shift) % ring.Count]).ToList();
-            string s = Smallest(Spell(turned), Spell(Enumerable.Reverse(turned)));
+            string s = Smallest(spell(turned), spell(Enumerable.Reverse(turned)));
             best = best is null ? s : Smallest(best, s);
         }
         return best!;
     }
 
     /// <summary>Repeatedly mixes each atom's label with those of its neighbours (Weisfeiler-Leman), then combines all labels.</summary>
-    ushort StructureCode(List<int> members)
+    static ushort StructureCode(Engine engine, List<int> members, Func<int, int> labelOf)
     {
-        var label = members.ToDictionary(i => i, i => Noise.Mix((ulong)engine.ElementOf(i) + 1));
+        var label = members.ToDictionary(i => i, i => Noise.Mix((ulong)labelOf(i) + 1));
         for (int round = 0; round < Math.Min(8, members.Count); round++)
         {
             var next = new Dictionary<int, ulong>(label.Count);

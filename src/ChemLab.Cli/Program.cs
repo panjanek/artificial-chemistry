@@ -7,6 +7,9 @@ const string Help = """
 
       chemlab run <recipe.json> [options]     simulate and save the results in a folder
       chemlab resume <run folder> [options]   continue a run from its latest snapshot
+      chemlab sweep <recipe.json> [options]   run many variants of a recipe and compare them
+      chemlab growth <run folder> [options]   test which molecules of a run copy themselves
+      chemlab family <run folder>             show and draw who descends from whom
       chemlab sheet <run folder> [options]    redraw the overview: several moments on one picture
       chemlab render <run folder> [options]   save single pictures (PNG) in <run folder>/frames
       chemlab video <run folder> [options]    make a video (MP4); needs ffmpeg
@@ -24,6 +27,23 @@ const string Help = """
       --atoms <n,n,...>    system sizes (default: 1500,10000,50000,200000)             bench
       --threads <n,n,...>  thread counts (default: 1, 4 and most)                   bench
       --seconds <s>        time per measurement (default: 1)                           bench
+
+    Options for sweep; also --set, --steps, --force, --quiet and --out as above
+      --vary <path>=<list> values such as physics.temperature=0.8,1,1.2 or 0.8..1.4:4 (four values)
+                           or 0.001..1:4log; several --vary options are combined with each other
+      --controls           add the recipe without each of its rules and without its starting molecules
+      --seeds <n>          runs per variant (default: 4)
+      --parallel <n>       runs at the same time (default: three quarters of the processor's threads)
+      --no-growth          do not test copied molecules for growth
+
+    Options for growth
+      --molecule <name>    test this one, as named in species.csv; default: the most copied and most common
+      --candidates <n>     how many to choose (default: 4)
+      --at <step>          take the molecules from this moment (default: the end)
+      --copies <n>         molecules placed in a fresh soup (default: 4)
+      --seeds <n>          trials per molecule (default: 3)
+      --steps <n>          give up after this many (default: twice as many as in the recipe)
+      --parallel <n>       trials at the same time
 
     Options for pictures: sheet, render and video
       --from <n>, --to <n> show only this part of the run (default: all of it)
@@ -52,6 +72,9 @@ try
         case "sheet": Pictures.Overview(options); return 0;
         case "render": Pictures.Render(options); return 0;
         case "video": Pictures.Video(options); return 0;
+        case "sweep": Explore.SweepRecipe(options); return 0;
+        case "growth": Explore.Growth(options); return 0;
+        case "family": Explore.Family(options); return 0;
         case "check": return Check(options);
         case "bench": Bench.Run(options); return 0;
         case "" or "help" or "--help" or "-h": Console.WriteLine(Help); return 0;
@@ -123,6 +146,8 @@ static void Print(RunFolder folder, Summary s)
     Console.WriteLine($"{s.Name}: {s.Dim}D, {s.Atoms} atoms, {s.Steps} steps, {s.Seconds:0.0} s, {s.MicrosecondsPerStep:0.0} us/step on {s.Threads} thread{(s.Threads == 1 ? "" : "s")}");
     Console.WriteLine($"  {s.Reactions} reactions, {s.Molecules} molecules, largest {s.Largest}, {s.Rings} rings, {s.SpeciesCount} kinds, {s.FreeAtoms} free atoms, temperature {s.Temperature:0.00}");
     if (s.MostCommon.Count > 0) Console.WriteLine("  " + string.Join("  ", s.MostCommon.Take(6).Select(m => $"{m.Species} x{m.Count}")));
+    if (s.Copied.Where(c => c.Generations >= 2).Take(4).ToList() is { Count: > 0 } copied)
+        Console.WriteLine("  copied from parent to child: " + string.Join(", ", copied.Select(c => $"{c.Species} {c.Copies} times over {c.Generations} generations")));
     foreach (var w in s.Warnings) Console.WriteLine("  warning: " + w);
     Console.WriteLine($"  saved in {folder.Path}");
 }
@@ -130,7 +155,7 @@ static void Print(RunFolder folder, Summary s)
 /// <summary>Command line: a command, at most one target, and --options.</summary>
 sealed class Options
 {
-    static readonly HashSet<string> Flags = ["force", "quiet", "no-label"];
+    static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "controls", "no-growth"];
     readonly List<(string name, string value)> options = [];
     readonly string? target;
     public string Command { get; }

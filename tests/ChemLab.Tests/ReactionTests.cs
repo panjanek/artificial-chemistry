@@ -56,6 +56,77 @@ public class ReactionTests
         Assert.That(e.Fired[0], Is.EqualTo(1000).Within(5 * Math.Sqrt(500)));
     }
 
+    [TestCase("A", "B")]
+    [TestCase("A", "A")]
+    public void ThreeAtomRulesFireAtTheirRate(string left, string right)
+    {
+        using var e = new Engine(Parse($$"""
+            { "elements": { "A": { }, "B": { }, "C": { } }, "space": { "size": [140, 140] },
+              "molecules": [ { "structure": "{{left}}1-C1-{{right}}1", "count": 2000 } ], "rules": [ "{{left}}1-C1-{{right}}1 -> {{left}}2-C2-{{right}}2 @0.01" ] }
+            """));
+        e.Run(500);
+        double expected = 2000 * Math.Pow(0.99, 100);
+        Assert.That(Count(e, "C1"), Is.EqualTo(expected).Within(5 * Math.Sqrt(expected * 0.634)));
+        Assert.That(Count(e, "C2"), Is.EqualTo(e.ReactionCount));
+        Assert.That(new MoleculeAnalysis(e).Species.Single().Value.count, Is.EqualTo(2000));
+    }
+
+    [Test]
+    public void PairsAndTriplesCompeteEqually()
+    {
+        using var e = new Engine(Parse("""
+            { "elements": { "A": { }, "B": { }, "C": { } }, "space": { "size": [140, 140] },
+              "molecules": [ { "structure": "A1-B1-C1", "count": 2000 } ], "rules": [ "A1-B1-C1 -> A2-B2-C2", "A1-B1 -> A3-B3" ] }
+            """));
+        e.Run(5);
+        Assert.That(e.Fired.Sum(), Is.EqualTo(2000), "no atom reacts twice and none is left out");
+        Assert.That(e.Fired[0], Is.EqualTo(1000).Within(5 * Math.Sqrt(500)));
+        Assert.That((Count(e, "A2"), Count(e, "C2"), Count(e, "A3"), Count(e, "C1")), Is.EqualTo(((int)e.Fired[0], (int)e.Fired[0], (int)e.Fired[1], (int)e.Fired[1])));
+    }
+
+    [Test]
+    public void ThreeAtomsInContactHaveOneChance()
+    {
+        // Each of the three could be the middle one, but the outcome is the same.
+        var triangle = new Specimen("", "", [0, 0, 0], [0, 0, 0], [new(0, 0, 0), new(1, 0, 0), new(0.5f, 0.87f, 0)], []);
+        using var e = new Engine(Parse("""{ "elements": { "A": { } }, "space": { "size": [3000, 3000] }, "rules": [ "A0+A0+A0 -> A1+A1+A1 @0.1" ] }"""), 0, Enumerable.Repeat(triangle, 4000).ToList());
+        e.Run(5);
+        Assert.That(e.ReactionCount, Is.EqualTo(400).Within(5 * Math.Sqrt(360)));
+    }
+
+    [Test]
+    public void AtomsCanBeInsertedIntoARing()
+    {
+        using var e = new Engine(Parse("""
+            { "elements": { "A": { "count": 300 } }, "space": { "size": [40, 40] }, "molecules": [ { "ring": "A1", "size": 20, "count": 2 } ],
+              "rules": [ "a:A1-b:A1 + c:A0 -> a:A1-c:A1-b:A1 @0.1" ] }
+            """));
+        for (int k = 0; k < 20; k++)
+        {
+            e.Run(500);
+            CheckBonds(e);
+            var a = new MoleculeAnalysis(e);
+            Assert.That((a.Rings, a.Molecules, a.Loops), Is.EqualTo((2, 2, 2)), "the rings never open");
+            Assert.That(a.Bonds, Is.EqualTo(40 + e.ReactionCount));
+        }
+        Assert.That(e.ReactionCount, Is.GreaterThan(100));
+    }
+
+    [Test]
+    public void ABondCanMoveWithoutAFreePlace()
+    {
+        // B can hold only one bond, so the old one must go first.
+        using var e = new Engine(Parse("""
+            { "elements": { "A": { "maxBonds": 1 }, "B": { "maxBonds": 1 }, "C": { "count": 300, "maxBonds": 1 } }, "space": { "size": [30, 30] },
+              "molecules": [ { "structure": "A1-B1", "count": 100 } ], "rules": [ "A1-B1 + C0 -> A0 + B1-C1", "A1 + B1 + C0 -> A1-B1-C1" ] }
+            """));
+        e.Run(3000);
+        CheckBonds(e);
+        Assert.That(new MoleculeAnalysis(e).Bonds, Is.EqualTo(100));
+        Assert.That(e.Fired[0], Is.GreaterThan(80));
+        Assert.That(e.Fired[1], Is.Zero, "B has room for one bond only");
+    }
+
     /// <summary>A pentamer held straight has pairs of atoms two, three and four bonds apart.</summary>
     [TestCase("A1 ^ C1 -> A2+C2", true)]
     [TestCase("A1 ^ D1 -> A2+D2", false)]
@@ -68,6 +139,13 @@ public class ReactionTests
     [TestCase("A1 + C1 -> A2+C2", true)]
     [TestCase("A1 - B1 -> A2-B2", true)]
     [TestCase("A1 - C1 -> A2-C2", false)]
+    [TestCase("A1-B1-C1 -> A2-B2-C2", true)]
+    [TestCase("A1-C1-B1 -> A2-C2-B2", false)]
+    [TestCase("A1-B1 + F1 -> A2-B2-F2", true)]
+    [TestCase("A1 + C1-D1 -> A2-C2+D2", true)]
+    [TestCase("A1 + C1-B1 -> A2+C2-B2", false)] // A and B are bonded, which the rule does not say
+    [TestCase("A1 + C1 + F1 -> A2+C2+F2", true)]
+    [TestCase("B1-C1-D1 -> B2+C2+D2", true)]
     public void RelationsMeanWhatTheySay(string rule, bool fires)
     {
         // One molecule in an empty box, with a radius that reaches all its atoms.
