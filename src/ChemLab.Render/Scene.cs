@@ -46,6 +46,8 @@ public sealed class Scene
     internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
     /// <summary>For each atom, the colour of the line around its molecule; black for none.</summary>
     internal Vector3[] Outline { get; init; } = [];
+    /// <summary>The insides of closed cells, the largest first.</summary>
+    internal (Vector3[] line, Vector3 color)[] Areas { get; init; } = [];
     /// <summary>Spreading rings around new bonds.</summary>
     internal (int atom, Vector3 at, float size, float strength)[] Rings { get; init; } = [];
 

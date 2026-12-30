@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -736,3 +736,52 @@ Section 16 ended with cells in 2D only. Twelve attempts to get a closed bubble i
 - The bubble does not divide. For that, the strands would have to make new lipids, as they make wall material in recipe 15. That is the natural next experiment for 3D.
 
 The numbers come from counting atoms and strands inside and outside the mean radius of the wall every 5,000 steps. A small bubble of 1,000 lipids got thin spots by itself in 1 of 3 runs, so size matters.
+
+## 19. Films that explain, predators that eat, and rounder cells
+
+![A predator takes an atom of its prey; a cell pinches off a second one](media/films-2.png)
+
+### What changed in the pictures
+
+- **Every atom keeps the colour of its element.** A line with a faint area marks the family of a molecule. In the first films, whole molecules were painted red or green, which hid that prey (`EBF`) and predator (`EGF`) differ in one atom only.
+- **A new bond can be seen.** The atom lights up, a long thin bond appears and pulls it in. This happens in the picture only, because longer bonds in the simulation change the chemistry:
+
+| Reach of a reaction (3 seeds, 200,000 steps) | Strands of recipe 07 | Complete cell divisions in recipe 15 |
+|---|---|---|
+| 1.3 (07) and 1.25 (15), as before | 243 | 6 |
+| 1.5 | 244 | 0.7 |
+| 1.8 | 248 | 0 |
+
+  Simple strands do not mind. In cells, a longer reach probably lets atoms react through the wall; I did not look closer.
+- **A box lists the reactions** of the followed molecule, with a remark from the recipe. In fast parts, another box counts molecules or cells.
+
+The counters also corrected a caption. In film 2 the three families do **not** compete, as the first version said: each one stops when all atoms of its own kind are used up.
+
+### Predators with a reason to hunt
+
+In recipe 11 a predator must break a prey before it can copy itself, but this is a rule and nothing more: the atoms of the prey become free, and anyone may use them. In recipe 21, the `E` of a predator (state 12) can hold only the `E` of a prey that was just bitten (state 20). One atom of the prey therefore becomes part of the new predator, and the film can show it. Unused remains turn into free atoms after about 1,000 steps.
+
+Predators and prey both lived on in 9 of 9 runs of 800,000 steps, at about 75 to 145 strands each. In 3D (40 × 22.5 × 22.5, 300,000 steps) both lived on in 4 of 4 runs. There the predators need patience: they start with 8, fall to 2 in the worst run, and need 100,000 to 250,000 steps before they level off at 50 to 95 next to 95 to 160 prey.
+
+### Rounder cells
+
+The cells of recipe 15 filled 70% of the space and had a roundness of about 0.1 (4π · area / wall², a circle has 1). In recipe 22, attraction and repulsion play no part. Three changes made the difference:
+
+- **Pressure.** Small particles (W) that cannot cross the wall are outside from the start, and the genome makes more of them inside.
+- **A stiffer wall** (stiffness 300 instead of 25), and less food for the genome.
+- **Two walls join only if they belong to the same cell** and a particle from inside lies between them. Different cells can no longer grow together.
+
+| Variant (4 seeds, 400,000 steps) | Divisions with genome on both sides | Cells, with genome | Wall at the first division | Roundness at the end |
+|---|---|---|---|---|
+| Pressure, stiffness 100, food 100 | 7 to 9 | 12–15, 7–8 | 208–382 | 0.68–0.76 |
+| The same, but a wall may join only with genome on both sides | 1 to 3 | 2–4, 1–4 | 329–573 | 0.06–0.13 |
+| **Recipe 22:** stiffer wall, food 30, particles made more slowly | 3 to 6 | 13–17, 3–6 | 123–262 | 0.61–0.73 |
+| The same, stiffness 600 and more pressure | 6 to 11 | 12–16, 5–8 | 169–239 | 0.56–0.71 |
+
+Less food means fewer divisions, but the first one comes while the cell is still small enough to follow. The last variant looks better in this table; but its first cell was larger in 3 of 4 seeds. **Film 4 shows seed 4 of recipe 22, chosen because it tells the story best:** its first division comes at the smallest wall of all these runs. Exact steps: a cell with 2 strands separates at 78,715, and at 184,730 the first cell splits into parts of 93 and 83 wall atoms with 6 strands each.
+
+What still does not work:
+
+- **More than half of the closed walls are empty.** The rule sees two walls close to each other, not what lies on both sides. Empty bubbles never grow.
+- **The first cell sprawls** before it divides, because it grows faster than it pinches.
+- Division is not tied to copying the genome, so in film 4 a daughter gets anything from no strand to half of them.

@@ -1,83 +1,113 @@
 {
-  "description": "Recipe 15 with a slower growth of the wall. Every cell gets its own colour when it separates.",
+  "description": "Recipe 22. Every cell with a genome has its own colour; those without one are grey.",
   "title": "A cell that grows and divides",
-  "subtitle": "A closed wall, and a [#fcd34d]genome[/] that makes more wall",
+  "subtitle": "A closed wall, and a genome that makes more wall",
   "size": "1920x1080",
   "fade": 1,
   "shots": [
     {
-      "recipe": "../recipes/15-dividing-cells.json",
-      "set": [
-        "space.size=[80,45]",
-        "rules.12=B1 + M0 -> B1 + M12 @0.013"
-      ],
-      "seed": 1,
-      "steps": 260000,
-      "paint": "M=own,B=#fcd34d",
-      "seconds": 20,
-      "every": "0:0.02, 4:0.02, 6:3, 20:9",
-      "follow": "0",
-      "zoom": "0:2.1, 20:1.9",
-      "text": [
-        "6-11 The yellow strands copy themselves inside",
-        "12-18 They turn loose atoms into material for the wall"
-      ]
-    },
-    {
-      "recipe": "../recipes/15-dividing-cells.json",
-      "set": [
-        "space.size=[80,45]",
-        "rules.12=B1 + M0 -> B1 + M12 @0.013"
-      ],
-      "seed": 1,
-      "steps": 260000,
-      "paint": "M=own,B=#fcd34d",
-      "from": 3000,
-      "to": 80000,
-      "seconds": 18,
-      "follow": "0:0, 9:0, 16:box",
-      "zoom": "0:1.9, 9:1.3, 16:1",
-      "smooth": 0.3,
-      "glow": 0.4,
-      "text": [
-        "2-9 Now faster: the wall takes in atoms and grows"
-      ]
-    },
-    {
-      "recipe": "../recipes/15-dividing-cells.json",
-      "set": [
-        "space.size=[80,45]",
-        "rules.12=B1 + M0 -> B1 + M12 @0.013"
-      ],
-      "seed": 1,
-      "steps": 260000,
-      "paint": "M=own,B=#fcd34d",
-      "from": 104000,
-      "to": 114000,
-      "seconds": 14,
-      "smooth": 0.25,
-      "glow": 0.35,
-      "text": [
-        "@109500+6 Pinched off: the second cell gets its own colour"
-      ]
-    },
-    {
-      "recipe": "../recipes/15-dividing-cells.json",
-      "set": [
-        "space.size=[80,45]",
-        "rules.12=B1 + M0 -> B1 + M12 @0.013"
-      ],
-      "seed": 1,
-      "steps": 260000,
-      "paint": "M=own,B=#fcd34d",
-      "from": 120000,
-      "to": 255000,
+      "recipe": "../recipes/22-round-cells.json",
+      "seed": 4,
+      "steps": 400000,
       "seconds": 22,
-      "smooth": 0.4,
+      "every": "0:0.02, 4:0.02, 6:3, 22:8",
+      "follow": "0",
+      "zoom": "0:2.3, 22:2.1",
       "glow": 0.35,
+      "outline": "M=own",
+      "fill": "M=own",
+      "stretch": 1,
+      "reactions": "5-20",
       "text": [
-        "2-9 Both go on growing and dividing",
-        "13-20 Each new cell has a genome of its own"
+        "5-10.5 A closed wall. Inside, six short strands: the genome",
+        "12-19 It makes material for the wall, and particles that cannot leave"
+      ]
+    },
+    {
+      "recipe": "../recipes/22-round-cells.json",
+      "seed": 4,
+      "steps": 400000,
+      "from": 3000,
+      "to": 75000,
+      "seconds": 16,
+      "follow": "0:0",
+      "zoom": "0:2.1, 9:1.6",
+      "smooth": 0.3,
+      "glow": 0.3,
+      "outline": "M=own",
+      "fill": "M=own",
+      "text": [
+        "1.5-7 Now faster: the wall takes in atoms and grows",
+        "8-15 The particles inside push it outwards"
+      ]
+    },
+    {
+      "recipe": "../recipes/22-round-cells.json",
+      "seed": 4,
+      "steps": 400000,
+      "from": 75000,
+      "to": 80500,
+      "seconds": 16,
+      "follow": "0:0",
+      "zoom": 1.6,
+      "smooth": 0.3,
+      "glow": 0.3,
+      "outline": "M=own",
+      "fill": "M=own",
+      "text": [
+        "1.5-7 The cell stretches, and a neck forms",
+        "@78715+5 Pinched off: a second cell with a genome of its own"
+      ]
+    },
+    {
+      "recipe": "../recipes/22-round-cells.json",
+      "seed": 4,
+      "steps": 400000,
+      "from": 81000,
+      "to": 182000,
+      "seconds": 14,
+      "follow": "box",
+      "smooth": 0.35,
+      "glow": 0.25,
+      "outline": "M=own",
+      "fill": "M=own",
+      "count": "1-13 cells=cells,E=strands",
+      "text": [
+        "1.5-7 Both go on growing",
+        "8-13 Bubbles without a genome stay [#94a3b8]grey[/]. They cannot grow"
+      ]
+    },
+    {
+      "recipe": "../recipes/22-round-cells.json",
+      "seed": 4,
+      "steps": 400000,
+      "from": 182000,
+      "to": 186500,
+      "seconds": 14,
+      "smooth": 0.3,
+      "glow": 0.25,
+      "outline": "M=own",
+      "fill": "M=own",
+      "text": [
+        "1.5-7 The first cell has grown again",
+        "@184730+5 This time it splits in the middle"
+      ]
+    },
+    {
+      "recipe": "../recipes/22-round-cells.json",
+      "seed": 4,
+      "steps": 400000,
+      "from": 187000,
+      "to": 400000,
+      "seconds": 20,
+      "smooth": 0.4,
+      "glow": 0.25,
+      "outline": "M=own",
+      "fill": "M=own",
+      "count": "1-20 cells=cells,E=strands",
+      "text": [
+        "1.5-8 Nothing in the rules says: divide now",
+        "10-18 The walls only join where they come close to each other"
       ]
     }
   ]

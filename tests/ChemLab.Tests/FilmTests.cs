@@ -196,6 +196,89 @@ public class FilmTests
     }
 
     [Test]
+    public void TheLineAroundAMoleculeIsCompleteAlthoughOthersTouchIt()
+    {
+        var recipe = Make("""
+            "A": { "count": 0, "color": "#ffffff" }
+            """, molecules: """{ "structure": "A1-A1-A1", "count": 18 }""", size: 11);
+        var scene = Film(recipe, [0, 1], new Look { Outline = [("A", "#ff0000")] }).scenes[0];
+        // The followed molecule, atoms 0 to 2, lies above all others.
+        const float Scale = 100, Line = 0.785f; // pixels per atom; distance of the line from the middle of an atom
+        var others = Enumerable.Range(3, scene.Position.Length - 3).ToArray();
+        int seen = 0, touched = 0;
+        for (int atom = 0; atom < 3; atom++)
+        {
+            var picture = new Renderer().Draw(scene, new View { Width = 220, Height = 220, Centre = scene.Position[atom], Zoom = 5, Glow = 0, Marked = 0 });
+            for (int k = 0; k < 60; k++)
+            {
+                var at = scene.Position[atom] + Line * new Vector3(MathF.Cos(k * MathF.Tau / 60), MathF.Sin(k * MathF.Tau / 60), 0);
+                bool Beside(int i, int j)
+                {
+                    Vector3 bond = scene.Offset(scene.Position[i], scene.Position[j]), way = scene.Offset(scene.Position[i], at);
+                    return (way - bond * Math.Clamp(Vector3.Dot(way, bond) / bond.LengthSquared(), 0, 1)).Length() < Line - 0.01f;
+                }
+                if (Beside(0, 1) || Beside(1, 2) || others.Any(i => scene.Offset(scene.Position[i], at).Length() < 0.5f)) continue; // inside, or below an atom
+                var d = at - scene.Position[atom];
+                var (r, g, b) = picture[110 + (int)MathF.Floor(d.X * Scale), 110 - (int)MathF.Ceiling(d.Y * Scale)];
+                Assert.That(r > 150 && r > 3 * g, $"atom {atom}, direction {6 * k}: {r} {g} {b}");
+                seen++;
+                if (others.Any(i => scene.Offset(scene.Position[i], at).Length() < 0.7f)) touched++;
+            }
+        }
+        Assert.That(seen, Is.GreaterThan(20));
+        Assert.That(touched, Is.GreaterThan(5), "the area around another molecule is at the same place");
+    }
+
+    static Recipe TwoRings(int strands) => Make("""
+        "M": { "count": 0, "color": "#ffffff" }, "E": { "count": 0, "color": "#ffffff" }
+        """, molecules: $$"""{ "ring": "M1", "size": 24, "inside": [ { "structure": "E1-E1", "count": {{strands}} } ] }, { "ring": "M1", "size": 24 }""", size: 30);
+
+    [Test]
+    public void OnlyTheInsideOfClosedCellsIsFilled()
+    {
+        var scene = Film(TwoRings(1), [0, 1], new Look { Fill = [("M", "#00ff00")] }).scenes[0];
+        Assert.That(scene.Areas, Has.Length.EqualTo(2));
+        // Everywhere in the box, also for the part of a cell that is beyond an edge.
+        var picture = new Renderer().Draw(scene, new View { Width = 300, Height = 300, Glow = 0, Faint = 0 });
+        for (int x = 5; x < 300; x += 10)
+            for (int y = 5; y < 300; y += 10)
+            {
+                var at = new Vector3(x / 10f, 30 - y / 10f, 0);
+                if (scene.Position.Any(p => scene.Offset(p, at).Length() < 0.9f)) continue;
+                bool inside = scene.Areas.Any(a => scene.Offset(a.line.Aggregate((p, q) => p + q) / a.line.Length, at).Length() < 24 / MathF.Tau);
+                var (r, g, b) = picture[x, y];
+                Assert.That(g > r + 20 && g > b + 10, Is.EqualTo(inside), $"at {at}: {r} {g} {b}");
+            }
+    }
+
+    [Test]
+    public void CellsHaveAColourOfTheirOwnAndEmptyOnesAreGrey()
+    {
+        var look = new Look { Fill = [("M", "own")], Outline = [("M", "own")] };
+        bool IsGrey(Vector3 c) => Math.Max(c.X, Math.Max(c.Y, c.Z)) < 3 * Math.Min(c.X, Math.Min(c.Y, c.Z));
+        Assert.That(Film(TwoRings(1), [0, 1], look).scenes[0].Areas.Count(a => IsGrey(a.color)), Is.EqualTo(1));
+        Assert.That(Film(TwoRings(0), [0, 1], look).scenes[0].Areas.Count(a => IsGrey(a.color)), Is.EqualTo(2));
+        // A number given from outside decides about the colour.
+        var scene = Film(TwoRings(1), [0, 1], look with { Cells = new Dictionary<int, int> { [0] = 7 } }).scenes[0];
+        Assert.That(scene.Areas.Select(a => a.color), Has.Member(Colors.Distinct(7)));
+        Assert.That(scene.Outline[0], Is.EqualTo(Colors.Distinct(7)));
+    }
+
+    [Test]
+    public void AMoleculeKeepsItsColourWhenItsFirstAtomLeaves()
+    {
+        // The chain loses the atom with the lowest number, which would otherwise decide about the colour.
+        var recipe = Make("""
+            "A": { "count": 0 }, "B": { "count": 0 }
+            """, molecules: """{ "structure": "A1-B1-B1-B1", "count": 1 }""", rules: "\"A1-B1 -> A0 + B1 @0.05\"");
+        var (scenes, truth) = Film(recipe, Every(5, 200), new Look { Outline = [("B", "own")], Smoothness = 1 });
+        Assert.That(truth[0].bonds, Has.Count.EqualTo(3));
+        Assert.That(truth[^10].bonds, Has.Count.EqualTo(2));
+        Assert.That((scenes[^10].Outline[3] - scenes[0].Outline[3]).Length(), Is.LessThan(1e-4));
+        Assert.That(scenes[^10].Outline[0], Is.EqualTo(default(Vector3)));
+    }
+
+    [Test]
     public void MoleculesStayTogetherInATimeLapse()
     {
         // The ring takes in atoms that were anywhere in the box a moment ago. Pulled the shorter way at that time, some would end up around the box.

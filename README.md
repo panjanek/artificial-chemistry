@@ -130,7 +130,7 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 `sweep` compares these numbers as well (`cells`, `divisions`, `completeDivisions`).
 
-[Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus.
+[Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus. The cells of [recipe 22](recipes/22-round-cells.json) are rounder and stay apart, because particles that cannot leave press the wall outwards.
 
 In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds, so `cells.csv` does not count it.
 
@@ -227,7 +227,9 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 | `--follow EABF` | Follow the first molecule with this name |
 | `--outline "G=#f43f5e,B=#a3e635"` | Draw a line around each molecule that contains G or B, so that families can be told apart although every atom has its own colour |
 | `--stretch 1.3` | Draw a bond that catches a free atom long and glowing at first, and let it pull the atom in. This changes the picture only |
-| `--reactions` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe |
+| `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey |
+| `--reactions all` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe. `--reactions 5-37` shows it from second 5 to 37 |
+| `--count "G=predators,B=prey"` | A box with the number of molecules that contain G or B, and how it changes. `cells=cells` counts closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. Both boxes use the same corner |
 | `--cut 1`, `--open H,T` | 3D: cut away the front half, here only of atoms H and T, to look into a bubble |
 | `--text "2-7 A strand"` | A caption. `"@1200+5 The first copy"` starts it at step 1,200 |
 
@@ -242,9 +244,9 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 | Film | Shows |
 |---|---|
 | [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until there are about a hundred |
-| [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and compete |
-| [3-predators](films/3-predators.json) | Strands that must break another strand before they can copy themselves |
-| [4-cell](films/4-cell.json) | A cell makes its own membrane, grows and divides |
+| [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and three families use them up |
+| [3-predators](films/3-predators.json) | Strands that need an atom of another strand to copy themselves, first one hunt and then the whole population |
+| [4-cell](films/4-cell.json) | A cell makes its own membrane, grows and divides, again and again |
 | [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions |
 | [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane; copying strands inside a bubble of it, until it bursts |
 

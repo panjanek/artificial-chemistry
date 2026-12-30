@@ -1,0 +1,58 @@
+{
+  "name": "round-cells",
+  "description": "Cells as in 15, but separate and rounder: the genome EBSF also makes particles (W) that cannot leave, and their pressure keeps the stiff wall open. Where the walls come close, such a particle starts the division.",
+  "steps": 400000,
+  "space": {
+    "dim": 2,
+    "size": [80, 45]
+  },
+  "physics": { "stiffness": 300, "freeRepulsion": 0.1 },
+  "elements": {
+    "M": { "count": 650, "color": "#64748b" },
+    "B": { "count": 30, "color": "#38bdf8" },
+    "S": { "count": 30, "color": "#34d399" },
+    "E": { "count": 30, "color": "#8b7cf6" },
+    "F": { "count": 30, "color": "#e2e8f0" },
+    "W": { "count": 600, "color": "#475569", "drawSize": 0.7 }
+  },
+  "molecules": [
+    { "ring": "M1", "size": 50, "inside": [{ "structure": "E8-B1-S1-F1", "count": 6 }] },
+    { "structure": "W1", "count": 900 }
+  ],
+  "reactions": { "radius": 1.25 },
+  "rules": [
+    "E8+E0 -> E4-E3 @0.02 // a strand begins a copy",
+    "x4-y1 -> x2-y5",
+    "x5+x0 -> x7-x6 // a strand catches an atom",
+    "x7-x6 -> x5+x0 @0.01",
+    "x3~y6 -> x2-y3",
+    "x7-y3 -> x4-y3",
+    "F4-F3 -> F8+F8 // a copy is complete",
+    "x2-y8 -> x9-y1",
+    "x9-y9 -> x8+y8",
+    "F1 -> F10 @0.00003 // a strand dies",
+    "x10-y* -> x10+y10",
+    "x10 -> x0 @0.02",
+    "B1 + M0 -> B1 + M12 @0.005 // the genome makes material for the wall",
+    "B1 + W0 -> B1 + W2 @0.002 // the genome makes a particle that cannot leave",
+    "M12 -> M0 @0.0005",
+    "a:M1-b:M1 + c:M12 -> a:M1-c:M1-b:M1 @0.1 // the wall takes in an atom",
+    "a:M1-b:M1-c:M1 -> a:M1-c:M1 + b:M0 @0.1 // a sharp bend loses an atom",
+    "a:M1 + b:W2 + c:M1 -> a:M21-c:M21 + b:W2 @0.5 where a !~ c // two walls join",
+    "M{21-27}-M1 -> M*-M20",
+    "a:M1-b:M20-c:M{1,20} -> a:M1-b:M1-c:M* @0.05",
+    "a:M21-b:M20-c:M{1,20} -> a:M22-b:M23-c:M20 @0.1",
+    "M{22,25,26}-M23 -> M21-M20 @0.1",
+    "M23 ~ M23 -> M24-M24 // a second joint beside the first",
+    "M22-M{24,27} -> M25-M*",
+    "M25-M25 -> M26-M26",
+    "M24-M24 -> M27-M27",
+    "M26-M26 -> M25-M25 @0.0005",
+    "M27-M27 -> M24-M24 @0.0005",
+    "M26-M27 -> M28+M28 // the wall opens between the joints",
+    "M28-M28 -> M1-M1 // two closed walls",
+    "M21-M21 -> M1+M1 @0.005 // the joint lets go",
+    "M{24,27}-M{24,27} -> M23+M23 @0.0005"
+  ],
+  "output": { "metricsEvery": 1000, "speciesLimit": 60, "snapshotEvery": 20000 }
+}

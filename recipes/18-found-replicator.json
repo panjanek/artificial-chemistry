@@ -13,10 +13,10 @@
     "C": { "count": 500, "color": "#fb7185" }
   },
   "rules": [
-    "x8 + x0 -> x6-x5",
-    "x6 + x0 -> x2-x8",
-    "x7-y2 -> x4 + y7",
-    "x0 + x4 -> x8-x7"
+    "x8 + x0 -> x6-x5 // catches a free atom of its own kind",
+    "x6 + x0 -> x2-x8 // catches one more",
+    "x7-y2 -> x4 + y7 // splits",
+    "x0 + x4 -> x8-x7 // a free atom takes hold of it"
   ],
   "environment": {
     "mutation": 0.0000002

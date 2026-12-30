@@ -98,8 +98,14 @@ const string Help = """
                            M=own as for --paint. Atoms keep their own colours
       --stretch <x>        draw a bond that catches a free atom longer by up to x at first, and let it pull
                            the atom in, so that it can be seen. The simulation stays the same (default: 0)
-      --reactions          a box with the latest reactions of the followed molecule. The words below each
-                           one are the remark behind its rule in the recipe: "A0 + B0 -> A1-B1 // they join"
+      --fill <list>        2D: fill closed cells whose wall contains the element, as for --outline. With M=own,
+                           every cell gets a colour of its own, and those without molecules inside are grey
+      --reactions <when>   a box with the latest reactions of the followed molecule, from second 0-36, or all
+                           the time: all. The words below each one are the remark behind its rule in the
+                           recipe: "A0 + B0 -> A1-B1 // they join"
+      --count <list>       numbers and a curve: molecules that contain an element, or closed cells with
+                           molecules inside, e.g. G=predators,B=prey or cells=cells;
+                           "40-68 G=predators" from second 40 to 68
       --glow <x> *         light around highlighted molecules (default: 0.5)
       --title <text>, --subtitle <text>
       --text "2-7 <text>"  a caption from second 2 to 7, or "@1200+5 <text>": for 5 seconds from step 1200;
@@ -212,7 +218,8 @@ static void Print(RunFolder folder, Summary s)
 /// <summary>Command line: a command, at most one target, and --options.</summary>
 sealed class Options
 {
-    static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "controls", "no-growth", "random"];
+    /// <summary>Options without a value.</summary>
+    public static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "controls", "no-growth", "random"];
     readonly List<(string name, string value)> options = [];
     readonly string? target;
     public string Command { get; }
@@ -226,7 +233,7 @@ sealed class Options
             {
                 string name = args[i][2..];
                 if (Flags.Contains(name)) options.Add((name, ""));
-                else if (i + 1 < args.Length) options.Add((name, args[++i]));
+                else if (i + 1 < args.Length && !args[i + 1].StartsWith("--")) options.Add((name, args[++i]));
                 else throw new RecipeException($"--{name} needs a value");
             }
             else if (target is null) target = args[i];

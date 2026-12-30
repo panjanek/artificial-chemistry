@@ -74,7 +74,7 @@ public sealed class Renderer
     readonly ThreadLocal<BandBuffer> buffers = new(() => new());
     readonly List<Shape> shapes = [];
     readonly List<Spot> spots = [];
-    Vector3[] light = [];
+    Vector3[] light = [], inside = [];
 
     public Image Draw(Scene scene, View view)
     {
@@ -85,6 +85,8 @@ public sealed class Renderer
         bool film = scene.Solid is not null;
         if (film && light.Length != view.Width * view.Height) light = new Vector3[view.Width * view.Height];
         int margin = (int)Math.Min(MaxShadePixels, ShadeReach * scale) + 1;
+
+        inside = scene.Areas.Length == 0 ? [] : FillAreas(scene, view, scale / Fine);
 
         // Each band lists the shapes that touch it, including the rows around it that are needed for shading.
         int bands = (height + BandRows - 1) / BandRows;
@@ -100,6 +102,67 @@ public sealed class Renderer
         Parallel.For(0, bands, b => DrawBand(image, film ? light : null, list, perBand[b], b * BandRows, Math.Min(height, (b + 1) * BandRows), width, height, margin, scale, reach));
         if (film) Develop(image, view.Glow);
         return image;
+    }
+
+    /// <summary>The soft light inside of cells, a little brighter along the wall, for each pixel of the picture.</summary>
+    static Vector3[] FillAreas(Scene scene, View view, float scale)
+    {
+        const int Lines = 2, Block = 6; // lines per pixel; pixels per block of the blurred copy
+        int w = view.Width, h = view.Height, bw = (w + Block - 1) / Block + 1, bh = (h + Block - 1) / Block + 1;
+        var full = new Vector3[w * h];
+        var centre = view.Centre ?? scene.Box / 2;
+        foreach (var (line, color) in scene.Areas)
+        {
+            var start = scene.Offset(centre, line[0]) - line[0];
+            Vector2 low = new(float.MaxValue), high = new(float.MinValue);
+            foreach (var p in line) (low, high) = (Vector2.Min(low, new(p.X, p.Y)), Vector2.Max(high, new(p.X, p.Y)));
+            for (int nx = -1; nx <= 1; nx++)
+                for (int ny = -1; ny <= 1; ny++)
+                {
+                    var move = start + new Vector3(nx * scene.Box.X, ny * scene.Box.Y, 0);
+                    if ((low.X + move.X) * scale > w / 2f || (high.X + move.X) * scale < -w / 2f || (low.Y + move.Y) * scale > h / 2f || (high.Y + move.Y) * scale < -h / 2f) continue;
+                    int from = Math.Max(0, (int)(h / 2f - (high.Y + move.Y) * scale)), to = Math.Min(h - 1, (int)(h / 2f - (low.Y + move.Y) * scale) + 1);
+                    Parallel.For(from, to + 1, y =>
+                    {
+                        var crossings = new List<float>();
+                        for (int k = 0; k < Lines; k++)
+                        {
+                            float at = (h / 2f - (y + (k + 0.5f) / Lines)) / scale - move.Y;
+                            crossings.Clear();
+                            for (int i = 0, j = line.Length - 1; i < line.Length; j = i++)
+                                if (line[i].Y > at != line[j].Y > at) crossings.Add(((line[j].X - line[i].X) * (at - line[i].Y) / (line[j].Y - line[i].Y) + line[i].X + move.X) * scale + w / 2f);
+                            crossings.Sort();
+                            for (int c = 0; c + 1 < crossings.Count; c += 2)
+                                for (int x = Math.Max(0, (int)crossings[c]); x < Math.Min(w, crossings[c + 1]); x++)
+                                {
+                                    float share = Math.Clamp(Math.Min(x + 1, crossings[c + 1]) - Math.Max(x, crossings[c]), 0, 1) / (Lines - k); // the last line completes the mean
+                                    full[y * w + x] = Vector3.Lerp(full[y * w + x], color, share);
+                                }
+                        }
+                    });
+                }
+        }
+        var coarse = new Vector3[bw * bh];
+        Parallel.For(0, bh, by =>
+        {
+            for (int y = by * Block; y < Math.Min(h, (by + 1) * Block); y++)
+                for (int x = 0; x < w; x++) coarse[by * bw + x / Block] += full[y * w + x] / (Block * Block);
+        });
+        coarse = Blur(coarse, bw, bh, Math.Max(1, (int)(1.6f * scale / Block)));
+        Parallel.For(0, h, y =>
+        {
+            float v = Math.Max(0, (y + 0.5f) / Block - 0.5f);
+            for (int x = 0; x < w; x++)
+            {
+                ref var c = ref full[y * w + x];
+                if (c == default) continue;
+                float u = Math.Max(0, (x + 0.5f) / Block - 0.5f);
+                int at = (int)v * bw + (int)u;
+                var soft = Vector3.Lerp(Vector3.Lerp(coarse[at], coarse[at + 1], u - (int)u), Vector3.Lerp(coarse[at + bw], coarse[at + bw + 1], u - (int)u), v - (int)v);
+                c = 0.05f * c + 0.16f * Vector3.Max(Vector3.Zero, c - soft);
+            }
+        });
+        return full;
     }
 
     /// <summary>Fills the list of shapes and returns the size of an atom diameter in fine pixels at the centre.</summary>
@@ -211,15 +274,23 @@ public sealed class Renderer
             {
                 const float Gap = 0.3f;
                 float line = Math.Max(0.07f, 2.2f * Fine / scale);
+                // In 2D, each molecule lies a little above the next one, so that the line between two that touch is complete. In 3D, they are at different depths anyway.
+                var level = new Dictionary<Vector3, float>();
+                if (!scene.Is3D)
+                {
+                    if (view.Marked is { } marked) level[scene.Middle[marked]] = 5;
+                    for (int i = 0; i < solid.Length; i++) if (scene.Outline[i] != default) level.TryAdd(scene.Middle[i], 5 + 0.002f * (i + 1));
+                }
+                float Behind(int atom, int layer) => scene.Is3D ? 0.6f + 0.05f * (1 - layer) : level[scene.Middle[atom]] + 0.001f * (1 - layer);
                 for (int layer = 0; layer < 2; layer++)
                 {
-                    float more = Gap + (layer == 0 ? line : 0), behind = scene.Is3D ? 0.6f + 0.05f * (1 - layer) : 6 - layer;
+                    float more = Gap + (layer == 0 ? line : 0);
                     for (int i = 0; i < solid.Length; i++)
                     {
                         if (scene.Outline[i] == default || solid[i] < 0.05f) continue;
                         var (at, size) = Place(i);
                         foreach (var copy in Copies(at, 1.5f))
-                            if (Sharpness(i, copy) is > 0.05f and var sharp) Add(Shrink(i, copy, sharp), default, (scene.Radius[i] * BallScale + more) * size * sharp, Tone(i, layer), 1, scene.Whole[i], behind);
+                            if (Sharpness(i, copy) is > 0.05f and var sharp) Add(Shrink(i, copy, sharp), default, (scene.Radius[i] * BallScale + more) * size * sharp, Tone(i, layer), 1, scene.Whole[i], Behind(i, layer));
                     }
                     for (int k = 0; k < scene.Bonds.Length; k++)
                     {
@@ -230,7 +301,7 @@ public sealed class Renderer
                         foreach (var copy in Copies(at, 1.5f))
                             if (Sharpness(atom, copy) is > 0.05f and var sharp)
                                 Add(Shrink(atom, copy, sharp), toPartner * (0.53f * length * size * sharp), // a little more than half-way, so that no gap is left in the middle
-                                    ((scene.Radius[atom] * BallScale + Gap) * length * thickness + more - Gap) * size * sharp, Tone(atom, layer), 1, scene.Whole[atom], behind);
+                                    ((scene.Radius[atom] * BallScale + Gap) * length * thickness + more - Gap) * size * sharp, Tone(atom, layer), 1, scene.Whole[atom], Behind(atom, layer));
                     }
                 }
                 Vector3 Tone(int atom, int layer) => Backdrop + scene.Outline[atom] * (solid[atom] * (layer == 0 ? 0.9f * Emphasis(atom) : 0.02f + 0.05f * Emphasis(atom)));
@@ -488,6 +559,7 @@ public sealed class Renderer
         {
             float cx = (x - width / 2f) / width, cy = (y - height / 2f) / height;
             var behind = Backdrop * (1.35f - 1.6f * (cx * cx + cy * cy));
+            if (inside.Length > 0) behind += inside[y / Fine * image.Width + x / Fine];
             int p = (y - top) * width + x;
             float z = depth[p];
             if (z == float.NegativeInfinity) return behind;
