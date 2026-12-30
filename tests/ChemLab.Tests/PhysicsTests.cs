@@ -10,8 +10,8 @@ public class PhysicsTests
         {
           "seed": {{seed}},
           "space": { "dim": {{dim}}, "size": [{{(dim == 2 ? "22, 17" : "9, 11, 8")}}] },
-          "physics": { "stiffness": 10, "tension": {{(soft ? 1.05 : 1)}}, "freeRepulsion": {{(soft ? 0.1 : 1)}} },
-          "elements": { "A": { "count": 40 }, "B": { "count": 37 }, "C": { "count": 50, "state": 1 } },
+          "physics": { "stiffness": 10, "tension": {{(soft ? 1.05 : 1)}}, "freeRepulsion": {{(soft ? 0.1 : 1)}}, "freeAttraction": {{(soft ? 0.3 : 1)}} },
+          "elements": { "A": { "count": 40 }, "B": { "count": 37 }, "C": { "count": 50, "state": 1{{(soft ? """, "stiffness": 40, "tension": 0.95""" : "")}} } },
           "attraction": [ {{(attract ? """{ "between": ["A", "B"], "strength": 1.5, "range": 1.2 }, { "between": ["B", "B"], "strength": 0.7, "range": 0.4 }, { "between": ["A", "C"], "strength": -0.9, "range": 0.8 }""" : "")}} ],
           "molecules": [ { "structure": "A1-B1-C1-A1-A1", "count": 8 }, { "ring": "B2", "size": 6, "count": 2 } ],
           "rules": [ "A0 + B0 -> A1-B1 @0.01" ]
@@ -33,20 +33,22 @@ public class PhysicsTests
             force[i] = (force[i].x + f * x, force[i].y + f * y, force[i].z + f * z);
             force[j] = (force[j].x - f * x, force[j].y - f * y, force[j].z - f * z);
         }
-        double Softness(int i) => e.BondCount(i) == 0 && e.StateOf(i) == 0 ? p.FreeRepulsion : 1;
+        bool Free(int i) => e.BondCount(i) == 0 && e.StateOf(i) == 0;
         for (int i = 0; i < e.AtomCount; i++)
         {
             for (int j = 0; j < i; j++)
             {
                 string a = e.Rules.Elements[e.ElementOf(i)], b = e.Rules.Elements[e.ElementOf(j)];
-                Push(i, j, r => r < 1 ? p.Repulsion * Math.Min(Softness(i), Softness(j)) * (1 - r) : 0);
+                bool free = Free(i) || Free(j);
+                Push(i, j, r => r < 1 ? p.Repulsion * (free ? p.FreeRepulsion : 1) * (1 - r) : 0);
                 foreach (var w in e.Recipe.Attraction)
                     if ((w.Between[0], w.Between[1]) == (a, b) || (w.Between[1], w.Between[0]) == (a, b))
-                        Push(i, j, r => r > 1 && r < 1 + w.Range ? -w.Strength * Math.PI / (2 * w.Range) * Math.Sin(Math.PI * (r - 1) / w.Range) : 0);
+                        Push(i, j, r => r > 1 && r < 1 + w.Range ? -w.Strength * (free ? p.FreeAttraction : 1) * Math.PI / (2 * w.Range) * Math.Sin(Math.PI * (r - 1) / w.Range) : 0);
             }
             for (int k = 0; k < e.BondCount(i); k++)
                 if (e.Bond(i, k) < i) Push(i, e.Bond(i, k), r => p.BondStrength * (p.BondLength - r));
-            if (e.BondCount(i) == 2) Push(e.Bond(i, 0), e.Bond(i, 1), r => p.Stiffness * (2 * p.BondLength * p.Tension - r));
+            var middle = e.Recipe.Elements[e.Rules.Elements[e.ElementOf(i)]];
+            if (e.BondCount(i) == 2) Push(e.Bond(i, 0), e.Bond(i, 1), r => (middle.Stiffness ?? p.Stiffness) * (2 * p.BondLength * (middle.Tension ?? p.Tension) - r));
         }
         return force.Select(f => new Vector3((float)f.x, (float)f.y, (float)f.z)).ToArray();
     }

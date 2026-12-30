@@ -1,65 +1,87 @@
 {
   "description": "Recipe 23: a single prey (green outline) copies itself, a single predator (red outline) finds one of its descendants, and then the whole story in fast motion.",
-  "title": "Predators and prey",
-  "subtitle": "One [#a3e635]prey[/], one [#f43f5e]predator[/], and a box of loose atoms",
   "size": "1920x1080",
   "fade": 1,
   "shots": [
     {
       "recipe": "../recipes/23-one-predator.json",
-      "seed": 9,
-      "steps": 200000,
-      "seconds": 44,
-      "every": "0:0.02, 4:0.02, 6:2, 8:3..12, 27:3..12, 36:40, 44:70",
+      "set": [
+        "space.size=[160,90]",
+        "elements.B.count=1200",
+        "elements.G.count=1200",
+        "elements.E.count=1000",
+        "elements.F.count=1000"
+      ],
+      "seed": 6,
+      "steps": 260000,
+      "seconds": 50,
+      "every": "0:2, 6:3, 9:3..10, 32:4..14, 42:60, 50:90",
       "follow": "0",
-      "zoom": "0:2.3, 27:2.1, 40:1",
-      "glow": "0:0.4, 27:0.4, 40:0.2",
+      "zoom": "0:4.6, 32:4.2, 47:2",
+      "glow": "0:0.4, 32:0.4, 46:0.2",
       "outline": "G=#f43f5e,B=#a3e635",
       "stretch": 1.3,
       "snap": 1.4,
-      "reactions": "5-32",
+      "reactions": "5-37",
       "text": [
-        "4.7-9.5 The [#a3e635]prey[/] feeds on loose atoms: it needs nobody else",
-        "@1925+5 The copy is complete"
+        "0.7-7 One [#a3e635]prey[/], one [#f43f5e]predator[/] far away, and loose atoms. The [#a3e635]prey[/] feeds on loose atoms: it needs nobody else",
+        "@1720+5 Its first copy is complete",
+        "40-47 The [#a3e635]prey[/] multiply undisturbed"
       ]
     },
     {
       "recipe": "../recipes/23-one-predator.json",
-      "seed": 9,
-      "steps": 200000,
-      "from": 12900,
-      "seconds": 24,
-      "every": "0:1, 4:1, 5:1..3, 24:1..5",
+      "set": [
+        "space.size=[160,90]",
+        "elements.B.count=1200",
+        "elements.G.count=1200",
+        "elements.E.count=1000",
+        "elements.F.count=1000"
+      ],
+      "seed": 6,
+      "steps": 260000,
+      "from": 41450,
+      "seconds": 28,
+      "every": "0:1, 7:1, 8:1..4, 28:1..6",
       "follow": "3",
-      "zoom": "0:2.3, 24:2.1",
+      "zoom": "0:4.6, 28:4.2",
       "glow": 0.4,
       "highlight": "2+,E20,B20,F20",
       "outline": "G=#f43f5e,B=#a3e635",
       "stretch": 1.3,
       "snap": 1.4,
-      "reactions": "1-23",
+      "reactions": "1-27",
       "text": [
-        "1.5-6 The [#f43f5e]predator[/] cannot use loose atoms. It is still alone",
-        "@13020+4 Its first bite: the [#a3e635]prey[/] falls apart",
-        "@13040+4.5 It takes the [#8b7cf6]E[/] of its prey, and a copy begins",
-        "@13350+4 Two predators"
+        "0.7-6 The [#f43f5e]predator[/] cannot use loose atoms. It has been alone all the time",
+        "@41680+4 Its first bite: the [#a3e635]prey[/] falls apart",
+        "@41695+5 It takes the [#8b7cf6]E[/] of its prey, and a copy begins",
+        "@42585+4 Two predators"
       ]
     },
     {
       "recipe": "../recipes/23-one-predator.json",
-      "seed": 9,
-      "steps": 200000,
-      "to": 160000,
-      "seconds": 34,
+      "set": [
+        "space.size=[160,90]",
+        "elements.B.count=1200",
+        "elements.G.count=1200",
+        "elements.E.count=1000",
+        "elements.F.count=1000"
+      ],
+      "seed": 6,
+      "steps": 260000,
+      "to": 260000,
+      "seconds": 46,
+      "zoom": "0:2, 6:2, 34:1",
       "smooth": 0.25,
       "glow": 0.15,
       "outline": "G=#f43f5e,B=#a3e635",
       "count": "G=predators,B=prey",
       "text": [
-        "1.5-6 The whole story again, much faster",
-        "@32000+5 The [#a3e635]prey[/] fill the box",
-        "@62000+6 Now there is food for [#f43f5e]predators[/], and they multiply",
-        "@110000+7 They have replaced most of the prey, but never all of them"
+        "0.7-6 The whole story again, much faster",
+        "@50000+6 The [#a3e635]prey[/] fill the space",
+        "@90000+6 Now there is food for [#f43f5e]predators[/], and they multiply",
+        "@150000+6 Now there are more [#f43f5e]predators[/] than [#a3e635]prey[/]",
+        "@205000+7 Neither of them dies out"
       ]
     }
   ]

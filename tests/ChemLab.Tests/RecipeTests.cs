@@ -85,6 +85,8 @@ public class RecipeTests
     [TestCase("a:A1-b:B1 + c:A1 -> a:A2-b:B2 + c:A2 where a + c < 2", "a middle atom that is bonded to both")]
     [TestCase("a:A1-b:B1-c:A1 -> a:A2-b:B2-c:A2 where a !~ c < 2", "only '+' can have a distance")]
     [TestCase("a:A1-b:B1-c:A1 -> a:A2-b:B2-c:A2 where a + c < 9", "must be above 0 and at most 5")]
+    [TestCase("a:A1-b:B1-c:A1 -> a:A2-b:B2-c:A2 where a + c > 0", "must be above 0 and at most 5")]
+    [TestCase("a:A1-b:B1-c:A1 -> a:A2-c:A2 + b:B2 where a + c > 1", "not possible for two atoms that get a bond")]
     [TestCase("x1-y1 -> x0+y0 where z in A", "'z' has a condition")]
     [TestCase("x1-x2 -> x0+x0 where x in A and x != A", "no element meets")]
     [TestCase("x1-y1 -> x0+y0 where x in A where y in B", "more than one 'where'")]

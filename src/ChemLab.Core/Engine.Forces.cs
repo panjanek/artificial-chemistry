@@ -25,6 +25,8 @@ public sealed unsafe partial class Engine
     int tableStride;                                   // row length of the element tables: at least one vector
     float* attractionStrength, attractionInverseRange; // [element a * tableStride + element b]
     float[] chunkReach = [];                           // furthest any atom of the chunk is from its reference position, squared
+    (float strength, float rest)[] stiffnessOf = [];   // of the atom in the middle, by element
+    bool anyStiff;
     MoveMode mode;
     uint noiseKeyA, noiseKeyB;
     float keepVelocity, kick;
@@ -48,9 +50,11 @@ public sealed unsafe partial class Engine
         // A uniform random number has a variance of 1/12.
         kick = MathF.Sqrt(12 * Recipe.Physics.Temperature * (1 - keepVelocity * keepVelocity)) / 65536;
         moveJob = MoveChunk;
+        stiffnessOf = [.. Recipe.Elements.Values.Select(e => (e.Stiffness ?? Recipe.Physics.Stiffness, 2 * Recipe.Physics.BondLength * (e.Tension ?? Recipe.Physics.Tension)))];
+        anyStiff = stiffnessOf.Any(s => s.strength > 0);
 
         // One specialised copy of the kernel per combination, so that unused features cost nothing.
-        bool attract = Recipe.Attraction.Any(a => a.Strength != 0), soft = Recipe.Physics.FreeRepulsion != 1;
+        bool attract = Recipe.Attraction.Any(a => a.Strength != 0), soft = Recipe.Physics.FreeRepulsion != 1 || attract && Recipe.Physics.FreeAttraction != 1;
         pairKernel = (is3D, attract, soft) switch
         {
             (false, false, false) => &PairForces<No, No, No>,
@@ -89,7 +93,7 @@ public sealed unsafe partial class Engine
     {
         var (from, to) = Range(chunk);
         pairKernel(this, from, to);
-        if (Recipe.Physics.BondStrength > 0 || Recipe.Physics.Stiffness > 0) BondForces(from, to);
+        if (Recipe.Physics.BondStrength > 0 || anyStiff) BondForces(from, to);
         if (mode == MoveMode.ForcesOnly) return;
         chunkReach[chunk] = is3D ? Integrate<Yes>(from, to) : Integrate<No>(from, to);
     }
@@ -109,6 +113,7 @@ public sealed unsafe partial class Engine
         var (sx, sy, sz) = (Vector256.Create(e.scaleX), Vector256.Create(e.scaleY), Vector256.Create(e.scaleZ));
         var repulsion = Vector256.Create(e.Recipe.Physics.Repulsion);
         var softRepulsion = Vector256.Create(e.Recipe.Physics.Repulsion * e.Recipe.Physics.FreeRepulsion);
+        var softAttraction = Vector256.Create(e.Recipe.Physics.FreeAttraction);
 
         for (int i = from; i < to; i++)
         {
@@ -145,6 +150,7 @@ public sealed unsafe partial class Engine
                     var q = u * (one - u);
                     var sine = q * (Vector256.Create(MathF.PI) + q * (Vector256.Create(MathF.PI) + q * Vector256.Create(1.1681469f)));
                     var pull = Vector256.Create(MathF.PI / 2) * e.Lookup(strengthRow, element) * inverseRange * sine * inverse;
+                    if (TSoft.On) pull *= Vector256.ConditionalSelect(((tag | tagI) >> 31).AsSingle(), softAttraction, one);
                     push -= pull & Vector256.GreaterThan(q, zero) & real;
                 }
                 sumX += dx * push;
@@ -168,7 +174,7 @@ public sealed unsafe partial class Engine
 
     void BondForces(int from, int to)
     {
-        float bond = Recipe.Physics.BondStrength, length = Recipe.Physics.BondLength, stiffness = Recipe.Physics.Stiffness, straight = 2 * length * Recipe.Physics.Tension;
+        float bond = Recipe.Physics.BondStrength, length = Recipe.Physics.BondLength;
         int* p = atoms.Position;
         var scale = Vector128.Create(scaleX, scaleY, scaleZ, 0);
         for (int i = from; i < to; i++)
@@ -182,7 +188,7 @@ public sealed unsafe partial class Engine
             {
                 int j = bonds[k];
                 sum += Spring(at, Vector128.Load(p + 4 * j), scale, bond, length);
-                if (stiffness > 0 && atoms.BondCount[j] == 2)
+                if (anyStiff && atoms.BondCount[j] == 2 && stiffnessOf[atoms.Element[j]] is (> 0, _) and var (stiffness, straight))
                 {
                     int* next = atoms.Bonds + j * MaxBonds;
                     sum += Spring(at, Vector128.Load(p + 4 * (next[0] == i ? next[1] : next[0])), scale, stiffness, straight);

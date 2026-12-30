@@ -68,6 +68,7 @@ public sealed unsafe partial class Engine
                 {
                     ref var rule = ref Rules.TripleEntries[e];
                     if (rule.AllTouch && !(rule.ReachSquared > 0 ? apart < rule.ReachSquared : touching)) continue; // for example because new bonds need contact
+                    if (apart < rule.GapSquared) continue;
                     // If the same three atoms fit the rule in another way with the same result, only one of them has a chance.
                     if (touching && (rule.Symmetric & 1) != 0 && atoms.Id[first.atom] < atoms.Id[b]) continue;
                     if (touching && (rule.Symmetric & 2) != 0 && atoms.Id[second.atom] < atoms.Id[b]) continue;

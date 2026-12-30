@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -869,4 +869,86 @@ Its wall can. This was tested with a bubble and a ring of atoms (red) around its
 - With 20 to 30% spare lipids in the outer layer, two runs ended with two closed bubbles, for example of 1,501 and 1,359 lipids. With 40% the wall failed.
 - A ring on the inside failed in 3 of 3 runs. Two kinds of lipids that avoid each other only tore the bubble.
 
-For a cell like in film 4, two things are missing: a genome that makes lipids, and one that builds the ring. Both have a working model in 2D. The lipids must arrive mostly in the outer layer.
+For a cell like in film 4, two things are missing: a genome that makes lipids, and one that builds the ring. Both have a working model in 2D. The lipids must arrive mostly in the outer layer. *(Built since then: section 21. The outer layer turned out to be less important than the place of the ring.)*
+
+## 21. A bubble in 3D that grows and divides by its genome, and larger spaces
+
+### Recipe 25: how it works
+
+![A bubble with a genome grows a ring and divides; the empty bubble next to it does not change](media/dividing-cell-3d.png)
+
+The cell starts as a closed bubble of 4,500 lipids with 14 strands `EBSF` inside. Nothing makes a wall or a thread except rules that need these strands:
+
+1. **B makes lipids.** It charges a head of the wall. A charged head turns a loose tail atom into oil, which dissolves in the wall; two drops of oil join to a tail, and the tail catches a loose head. Making the oil at the wall matters: oil made anywhere else gathers in drops of its own.
+2. **S marks some of the new lipids.** The mark is on the head and fades. Inside the cell the genome wipes it, so marks only last on the outside.
+3. **Two marks that meet outside start a thread.** It has two growing ends. An end takes a loose block only if the block continues its line (`where a + c > 2.2`), so the thread grows straight on, and on a ball this leads around it.
+4. **A messenger finds out if the ring is closed.** Where two ends meet, one waits and the other one sends a messenger along the thread. If it comes back to the waiting end, the thread is a ring. If it finds a loose end, these were two threads, and they simply become one longer thread. An end that ties onto the middle of a thread sends a messenger as well; if that thread turns out to be another one, the newcomer falls apart. No atom needs to know the whole ring.
+5. **Only a closed ring contracts**, with the motor of recipe 24: it leaves out one block at a time. The blocks that are set free stay on the wall for a while and wipe marks, so no second ring starts.
+
+### What was in the way
+
+Most of the work went into threads. Each line is something that first went wrong, seen in the runs:
+
+| Problem | What helped |
+|---|---|
+| A ring that contracts slowly slides to one side and off; a fast one cuts through the wall, which heals behind it | A motor in between (0.001 to 0.003 per round) |
+| Where the ring sits decides the size of the daughters: 0.57 of the radius from the middle gives 12 to 15% of the wall, 0.26 gives 29%, 0.05 gives 47% | Threads that grow straight, so that they follow a great circle |
+| Threads curled up, and small loops closed | `tension` 1.4 for the thread. `stiffness` had little effect |
+| Threads grew through the wall into the cell. A ring that is partly inside cannot cut | An end only grows on heads that were touched from outside, and an end that does not touch such a head gets shorter again |
+| Two threads that met took it for a closed ring, and both fell apart | The messenger |
+| An end tied onto its own thread just behind its tip, and made a tiny loop | Blocks must age before an end can tie onto them |
+| Several rings at once disturbed each other | In part: the blocks from a contracting ring wipe the marks. A signal carried by particles outside was too weak |
+| Bubbles of fewer than about 2,000 lipids open and become a cup | A larger cell from the start: 4,500 lipids |
+
+### How often it works
+
+The recipe as it is, one cell in a space of 50 x 42 x 42, six runs of 60,000 steps from the start:
+
+| Seed | First cut at step | Lipids in the parts at step 60,000 | Strands in them |
+|---|---|---|---|
+| 1 | about 47,000 | 5,946 and 521 | 63 and 0 |
+| 2 | about 56,500 | 5,827 and 831 (and a drop of 221) | 116 and 3 |
+| **3 (the default)** | **about 33,500** | **3,601 and 3,088** | **45 and 27** |
+| 4 | about 50,500 | 4,255 and 2,440 | 86 and 29 |
+| 5 | none | 6,565 (and a drop of 238) | 86 |
+| 6 | about 49,500 | 3,411 and 3,245 | 60 and 37 |
+
+The same with an empty bubble in a space twice as large (100 x 42 x 42, about 78,000 atoms), as in film 8:
+
+| Seed | First cut at step | Lipids in the parts, soon after | Strands in them | At step 60,000 |
+|---|---|---|---|---|
+| 1 | about 40,500 | 4,580 and 1,441 | 68 and 2 | The small part has lost its genome and has stopped growing |
+| 2 | about 56,500 | 5,404, 1,224 and 485 | 52, 1 and 0 | Three parts, two cuts |
+| **4 (film 8)** | **52,950** | **3,765 and 3,013** | **59 and 43** | **Two cells of 3,932 and 3,180 lipids, both growing** |
+| 5 | about 36,500 | 4,759 and 966 | 47 and 0 | The empty part has joined the cell again |
+| 3, 6 | none | | | One cell of 7,115 and 7,009 lipids |
+
+So 9 of 12 cells divided, and 4 of them into two large parts that both keep their genome and go on growing. In the others the small part got few strands or none. The size of the daughters follows from where the ring closed: in seed 5 of the second table half a radius away from the middle. Of the cells there that did not divide, seed 3 closed and contracted two rings without a cut, because large parts of them had got through the wall, and in seed 6 a long thread never closed properly. The empty bubbles kept their 4,500 lipids in all six runs.
+
+| Genome | Lipids after 45,000 steps | Threads |
+|---|---|---|
+| None (the empty bubbles) | 4,500 | none |
+| Without B (`ESF`) | 4,500 | none |
+| Without S (`EBF`) | 6,008 | none |
+| **Complete (`EBSF`)** | about 6,100 | yes |
+
+What to keep in mind:
+
+- **The parts were designed**, as in recipe 24: the way to make lipids, the straight thread, the messenger, the motor. Where a thread starts, where the ring closes, and who gets how many strands is left to chance.
+- **The numbers of the last rules come from few runs.** I changed the rules until about half of the cells divided, and then counted anew with fixed rules, but only twelve runs.
+- **A ring can still be mistaken.** If both ends of a thread run into the thread itself at about the same time, the messenger from one end finds the joint of the other one, and takes this for a closed ring. The thread then falls apart, and nothing is cut. Film 8 shows it: a first thread of 107 blocks is lost in this way at step 37,300. Then two new threads start, meet, become one, and close to the ring that divides the cell.
+- **Oil gathers in one drop inside the cell** in some runs.
+- **A second generation begins, but it does not live on.** Threads start on both daughters soon after the first division. I let seeds 3 and 6 of the first table run on to step 110,000. In seed 6 one daughter divided again at about step 82,500, into 3,192 lipids with 65 strands and 366 lipids without any. In seed 3 a small part of 583 lipids came off at about 97,500 and joined again, and at 105,000 the two cells had merged, with many strands outside. By then loose atoms were running out: about 7,500 of the 8,000 lipids that this space has heads for. More generations need more space and material, and rings that close nearer to the middle of small cells.
+
+### Larger spaces
+
+The films now use larger spaces, which also changed what happens in them:
+
+- **Predators in 3D overtake their prey**, as in 2D. In film 6 the box is 8 times as large as before and the run goes on to step 300,000. Strands of prey and predators: 100 and 20 at the start, 1,808 and 22 at step 20,000, equal numbers at about 83,000, and about 350 and 1,060 from step 140,000 on. Both persist. To get there, predators must survive the long time without enough prey: they die of hunger with 0.0001 per round, as in recipe 23, and not 0.0005 as in recipe 21.
+- **One prey and one predator (recipe 23) need more luck in a larger space.** In a space of 160 x 90, predators were still there at the end in 2 of 8 runs, and before in 7 of 14. The film shows one of these two (seed 6).
+- **The cell of recipe 24** divided 0 to 2 times in 300,000 steps in this space (seeds 1 to 8: 7 divisions in all), and in 10 more runs of 200,000 steps not once. The film shows one of the best (seed 8). An empty wall next to it keeps its 50 atoms to the end, among the same loose atoms.
+
+### New in the program
+
+- `where a + c > 2`: a distance that the outer two atoms of a rule must at least have.
+- `stiffness` and `tension` per element, and `freeAttraction`, see the README. With `freeAttraction` 0, loose atoms do not stick to a wall that attracts building blocks.

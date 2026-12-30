@@ -167,6 +167,9 @@ public class ReactionTests
     [TestCase(" where a + c", 2, false)]
     [TestCase(" where a + c", 1, true)]
     [TestCase(" where c + a", 1, true)]
+    [TestCase(" where a + c > 1.7", 2, true)]
+    [TestCase(" where a + c > 1.7", 1, false)]
+    [TestCase(" where c + a > 2.3", 2, false)]
     public void TheOuterAtomsTouchIfTheRuleSaysSo(string condition, float x, bool fires)
     {
         var group = new Specimen("", "", [0, 1, 2], [1, 1, 1], [new(0, 0, 0), new(1, 0, 0), x == 2 ? new(2, 0, 0) : new(0.5f, 0.87f, 0)], [(0, 1)]);

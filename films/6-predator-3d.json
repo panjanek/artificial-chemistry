@@ -1,7 +1,5 @@
 {
-  "description": "Recipe 21 in three dimensions: a predator feeds and copies itself.",
-  "title": "A predator in three dimensions",
-  "subtitle": "[#f43f5e]Red[/] strands hunt [#a3e635]green[/] ones",
+  "description": "Recipe 21 in three dimensions, in a larger space and with more patient predators: one meal, and then the whole story, in which predators overtake their prey.",
   "size": "1920x1080",
   "fade": 1,
   "shots": [
@@ -9,58 +7,67 @@
       "recipe": "../recipes/21-eating-predators.json",
       "set": [
         "space.dim=3",
-        "space.size=[40,22.5,22.5]",
-        "molecules.0.count=40",
-        "molecules.1.count=8"
+        "space.size=[80,45,45]",
+        "elements.B.count=2400",
+        "elements.G.count=2400",
+        "elements.E.count=2000",
+        "elements.F.count=2000",
+        "molecules.0.count=100",
+        "molecules.1.count=20",
+        "rules.15=G1 -> G10 @0.0001 // dies of hunger"
       ],
-      "seed": 10,
-      "steps": 180000,
-      "from": 1840,
+      "seed": 1,
+      "steps": 300000,
+      "from": 8120,
       "seconds": 46,
-      "every": "0:0.02, 4:0.02, 5:2, 9:2..7, 34:2..8, 46:30",
-      "follow": "136",
-      "zoom": "0:4, 33:3.6, 45:1.2",
-      "focus": "0:4.5, 33:5, 43:40",
-      "turn": "0:0, 46:160",
+      "every": "0:0.5, 5:0.8, 8:0.8..3, 32:1..5, 46:40",
+      "follow": "318",
+      "zoom": "0:7, 32:6, 46:2.2",
+      "focus": "0:4.5, 33:5, 44:40",
+      "turn": "0:0, 46:150",
       "glow": "0:0.3, 34:0.3, 46:0.15",
       "faint": "0:0.08, 32:0.08, 45:0.1",
       "highlight": "2+,E20,B20,F20",
       "outline": "G=#f43f5e,B=#a3e635",
       "stretch": 1.3,
       "snap": 1.4,
-      "reactions": "4.5-34",
-      "count": "36-46 G=predators,B=prey",
+      "reactions": "4-34",
       "text": [
-        "4.7-8.5 A hungry predator among its prey",
-        "@1958+7 It bites a [#a3e635]green[/] strand and takes its [#8b7cf6]E[/]: a copy begins",
-        "@3770+5 The copy is complete: two predators",
-        "@7600+6 Many [#a3e635]green[/] strands, and only a few [#f43f5e]red[/] ones"
+        "0.6-5 A hungry [#f43f5e]predator[/] among its [#a3e635]prey[/], in three dimensions",
+        "@8225+3.5 It bites, and the [#a3e635]prey[/] falls apart",
+        "@8310+5 It takes the [#8b7cf6]E[/] of its prey, and a copy of itself begins",
+        "@9425+5 The copy is complete: two [#f43f5e]predators[/]"
       ]
     },
     {
       "recipe": "../recipes/21-eating-predators.json",
       "set": [
         "space.dim=3",
-        "space.size=[40,22.5,22.5]",
-        "molecules.0.count=40",
-        "molecules.1.count=8"
+        "space.size=[80,45,45]",
+        "elements.B.count=2400",
+        "elements.G.count=2400",
+        "elements.E.count=2000",
+        "elements.F.count=2000",
+        "molecules.0.count=100",
+        "molecules.1.count=20",
+        "rules.15=G1 -> G10 @0.0001 // dies of hunger"
       ],
-      "seed": 10,
-      "steps": 180000,
-      "from": 11000,
-      "to": 170000,
-      "seconds": 22,
-      "zoom": 1.15,
-      "turn": "0:160, 22:205",
+      "seed": 1,
+      "steps": 300000,
+      "seconds": 50,
+      "zoom": "0:2.2, 6:2.2, 36:1",
+      "turn": "0:150, 50:250",
       "smooth": 0.25,
       "glow": 0.15,
       "faint": 0.1,
       "outline": "G=#f43f5e,B=#a3e635",
       "count": "G=predators,B=prey",
       "text": [
-        "1.5-7 Later, and much faster",
-        "@60000+6 Slowly the predators multiply",
-        "@125000+6 In the end, both live side by side"
+        "0.7-6 The whole story, much faster. It starts with 100 [#a3e635]prey[/] and 20 [#f43f5e]predators[/]",
+        "@40000+6 The [#a3e635]prey[/] fill the space, and there are few [#f43f5e]predators[/]",
+        "@70000+4.5 With so much food, the [#f43f5e]predators[/] multiply",
+        "@100000+7 Now there are more [#f43f5e]predators[/] than [#a3e635]prey[/]",
+        "@230000+8 It stays like this: neither of them dies out"
       ]
     }
   ]

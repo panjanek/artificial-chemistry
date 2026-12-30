@@ -49,10 +49,10 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
   "name": "example",
   "steps": 300000,
   "space": { "dim": 2, "size": [60, 60] },          // or 3 and [20, 20, 20]; the edges wrap around
-  "physics": { "stiffness": 10 },                   // also temperature, friction, repulsion, bondStrength, bondLength, tension, freeRepulsion, dt
+  "physics": { "stiffness": 10 },                   // also temperature, friction, repulsion, bondStrength, bondLength, tension, freeRepulsion, freeAttraction, dt
   "elements": {
     "A": { "count": 900, "maxBonds": 3 },
-    "B": { "count": 6 }
+    "B": { "count": 6, "stiffness": 300, "tension": 1.1 }   // chains bend less around a B than elsewhere
   },
   "attraction": [ { "between": ["A", "A"], "strength": 0.5, "range": 1 } ],   // below 0: they keep each other at a distance
   "molecules": [ { "structure": "B1-A2", "count": 3 } ],   // or a ring, see "Cells" below, or random chains, see "Search"
@@ -62,7 +62,7 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
 }
 ```
 
-Units: atom diameter 1, atom mass 1, and energies in units of the temperature. `tension` above 1 makes chains pull themselves straight a little, which keeps walls smooth.
+Units: atom diameter 1, atom mass 1, and energies in units of the temperature. `tension` above 1 makes chains pull themselves straight a little, which keeps walls smooth. An element can have its own `stiffness` and `tension`: they apply where one of its atoms is the middle one. With `"freeAttraction": 0`, only atoms that have reacted (state above 0) attract others, so that free atoms do not cover a sticky surface.
 
 ### Rules
 
@@ -83,6 +83,7 @@ An atom has an element, which never changes, and a state, which rules can change
 | `a:M1 + b:S1 + c:M1 -> a:M2-c:M2 + b:S1 where a !~ c` | The opposite of `~`, for atoms with names. Here S joins two parts of a wall, but not two atoms of the same corner |
 | `a:M2-b:M2 + c:S1 -> a:M3-b:M3 + c:S1 where a + c` | S must touch both. Without the condition, only the middle atom has to touch the other two |
 | `a:Z1-b:Z1-c:Z1 -> a:Z1-c:Z1 + b:Z2 @0.01 where a + c < 2.3` | The outer two may be up to 2.3 apart instead of touching. Here a chain leaves out an atom, and the new bond draws its ends together: a small motor |
+| `a:Z2-b:Z3 + c:Z0 -> a:Z2-b:Z2-c:Z3 where a + c > 2` | The outer two must be at least 2 apart. Here a chain only takes an atom that continues its line, so it grows straight |
 | `off` | No rule. The place in the list stays, so other rules keep their numbers |
 | `A0 + B0 -> A1-B1 // they join` | A remark. Videos can show it when the rule is used, see `--reactions` |
 
@@ -133,9 +134,11 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 [Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus. The cells of [recipe 22](recipes/22-round-cells.json) are rounder and stay apart, because particles that cannot leave press the wall outwards. In [recipe 24](recipes/24-genome-cells.json) the genome is needed for all of it: it makes the wall, the particles and a thread that pulls the walls together, and the neck is only cut if there is genome on both sides. Without the genome, nothing happens at all.
 
-`"outside": true` places molecules anywhere except in rings and shells. Recipe 24 uses this for particles that destroy a genome outside of a cell.
+`"outside": true` places molecules anywhere except in rings and shells. Recipes 24 and 25 use this for particles that destroy a genome outside of a cell.
 
 In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds, so `cells.csv` does not count it.
+
+[Recipe 25](recipes/25-dividing-cell-3d.json) is such a ball that grows and divides. Its genome makes new lipids and marks some of them. On the outside, marks start a thread that grows straight on around the cell. When its ends meet, a messenger runs along it to find out if it is a closed ring. Only a closed ring contracts, and it cuts the ball in two. This is a large simulation of about 39,000 atoms; the division comes at about step 33,500 of 60,000.
 
 ## Exploring
 
@@ -243,16 +246,17 @@ Most of them can change during the video: `--zoom "0:4, 10:4, 20:1"` stays at 4 
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreading-s1 --seconds 20 --every "3..20" --follow EABF --zoom 4 --size 1920x1080
 ```
 
-`chemlab film` joins several such shots, with a title and cross-fades. The files in [films](films) make this series:
+`chemlab film` joins several such shots with cross-fades, and with a title picture if the file has a `title`. The files in [films](films) make this series:
 
 | Film | Shows |
 |---|---|
-| [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until there are about a hundred |
+| [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until the camera has moved back far enough to show a whole space full of them |
 | [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and three families use them up |
 | [3-predators](films/3-predators.json) | Strands that need an atom of another strand to copy themselves, first one hunt and then the whole population. It starts with a single prey and a single predator |
-| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it; and the same cell without a genome |
-| [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions |
+| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it. An empty wall in the same space stays as it is |
+| [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions, until predators outnumber their prey |
 | [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane; copying strands inside a bubble of it, until it bursts |
+| [8-dividing-cell-3d](films/8-dividing-cell-3d.json) | A bubble whose genome makes its wall and the ring that divides it, next to an empty bubble |
 
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --out videos/1-replicator.mp4

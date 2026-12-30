@@ -1,7 +1,5 @@
 {
   "description": "Lipids (recipe 04) put themselves together to a double layer. Then a bubble of such a wall, built at the start, with strands inside that copy themselves (recipe 20), until it bursts.",
-  "title": "Walls and bubbles",
-  "subtitle": "Molecules with a [#38bdf8]head[/] that likes the open and a [#fbbf24]tail[/] that likes other tails",
   "size": "1920x1080",
   "fade": 1,
   "shots": [
@@ -13,16 +11,17 @@
       ],
       "seed": 1,
       "steps": 300000,
-      "seconds": 30,
-      "every": "0:0.02, 4:0.02, 6:6, 12:60, 20:500, 30:900",
-      "zoom": 1.25,
-      "turn": "0:0, 30:130",
+      "seconds": 36,
+      "every": "0:1, 8:1.5, 12:8, 19:60, 27:500, 36:900",
+      "zoom": "0:2.4, 7:2.4, 15:1.25",
+      "turn": "0:0, 36:140",
       "smooth": 0.3,
       "glow": 0.25,
       "text": [
-        "6.5-12 A thousand of them, and nothing else in the box",
-        "13-19 The tails hide from the open: lumps, then sheets",
-        "21-28 Each sheet is a double layer, like the skin of a living cell"
+        "0.7-7.5 Molecules with a [#38bdf8]head[/] that likes the open and a [#fbbf24]tail[/] that likes other tails",
+        "9-15.5 A thousand of them, and nothing else in the box",
+        "17-24.5 The tails hide from the open: lumps, then sheets",
+        "26.5-34.5 Each sheet is a double layer, like the skin of a living cell"
       ]
     },
     {

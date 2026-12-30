@@ -1,0 +1,153 @@
+{
+  "description": "Recipe 25. The genome of the left bubble makes wall molecules and a thread that closes to a ring and divides the bubble. The right one is empty.",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/25-dividing-cell-3d.json",
+      "set": [
+        "space.size=[100,42,42]",
+        "elements.H.count=7000",
+        "elements.T.count=12000",
+        "elements.E.count=1200",
+        "elements.B.count=1200",
+        "elements.S.count=1200",
+        "elements.F.count=1200",
+        "elements.Z.count=24000",
+        "molecules.1.count=3000",
+        "molecules.+={\"shell\":\"H20-T25-T23\",\"size\":4500}"
+      ],
+      "seed": 4,
+      "steps": 60000,
+      "seconds": 40,
+      "every": "0:2, 14:4, 20:10, 26:50, 40:60",
+      "follow": "0:50/10.4/21, 7:50/10.4/21, 14:25/10.3/21",
+      "zoom": "0:1.1, 7:1.1, 14:2.2, 40:2",
+      "turn": "0:-25, 8:-25, 40:0",
+      "pitch": 12,
+      "cut": "0:0, 6:0, 10:1",
+      "open": "H,T",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "faint": "0:0.12, 3:0.12, 6.5:0",
+      "smooth": 0.25,
+      "text": [
+        "0.7-5 Two bubbles with the same kind of wall, among loose atoms",
+        "6-10.3 The loose atoms are hidden now. Only the left bubble has a genome inside",
+        "11-17 Fourteen strands of four atoms. They copy themselves, and they make new molecules for the wall",
+        "19-26 The wall takes them in, and the bubble grows",
+        "29-37 More strands make more wall"
+      ]
+    },
+    {
+      "recipe": "../recipes/25-dividing-cell-3d.json",
+      "set": [
+        "space.size=[100,42,42]",
+        "elements.H.count=7000",
+        "elements.T.count=12000",
+        "elements.E.count=1200",
+        "elements.B.count=1200",
+        "elements.S.count=1200",
+        "elements.F.count=1200",
+        "elements.Z.count=24000",
+        "molecules.1.count=3000",
+        "molecules.+={\"shell\":\"H20-T25-T23\",\"size\":4500}"
+      ],
+      "seed": 4,
+      "steps": 60000,
+      "from": 28500,
+      "seconds": 40,
+      "every": "0:14.44, 30:14.44, 31.5:4, 40:4",
+      "follow": "25/10.3/21.3",
+      "zoom": "0:2.1, 40:2",
+      "turn": "0:0, 40:-20",
+      "pitch": 12,
+      "open": "H,T",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "faint": 0,
+      "smooth": 0.25,
+      "text": [
+        "1.2-7 Some of the new wall molecules carry a mark. Where two marks meet on the outside, a [#fb7185]thread[/] starts",
+        "9-15 It only grows straight on, so it runs around the bubble",
+        "@36950+5 Its ends have run into the thread itself. That is no ring, and it falls apart",
+        "@39300+4.5 Two new threads have started, this one and one on the far side",
+        "@41870+4.2 They meet. A messenger runs along the thread and finds a loose end: no ring yet, but one longer thread",
+        "@42470+3.6 Now its ends have met as well: the messenger comes back to its start, and the ring is closed"
+      ]
+    },
+    {
+      "recipe": "../recipes/25-dividing-cell-3d.json",
+      "set": [
+        "space.size=[100,42,42]",
+        "elements.H.count=7000",
+        "elements.T.count=12000",
+        "elements.E.count=1200",
+        "elements.B.count=1200",
+        "elements.S.count=1200",
+        "elements.F.count=1200",
+        "elements.Z.count=24000",
+        "molecules.1.count=3000",
+        "molecules.+={\"shell\":\"H20-T25-T23\",\"size\":4500}"
+      ],
+      "seed": 4,
+      "steps": 60000,
+      "from": 42870,
+      "to": 54500,
+      "seconds": 33,
+      "follow": "25/10.3/21.4",
+      "zoom": 2,
+      "turn": "0:-20, 33:-42",
+      "pitch": "0:12, 33:4",
+      "cut": "0:0, 4:0, 8:1",
+      "open": "H,T",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "faint": 0,
+      "smooth": 0.25,
+      "text": [
+        "2-8 Only a closed ring gets shorter: it leaves out one block after the other",
+        "13-19 It draws the wall in, from the outside",
+        "@52950+3.5 The neck is cut"
+      ]
+    },
+    {
+      "recipe": "../recipes/25-dividing-cell-3d.json",
+      "set": [
+        "space.size=[100,42,42]",
+        "elements.H.count=7000",
+        "elements.T.count=12000",
+        "elements.E.count=1200",
+        "elements.B.count=1200",
+        "elements.S.count=1200",
+        "elements.F.count=1200",
+        "elements.Z.count=24000",
+        "molecules.1.count=3000",
+        "molecules.+={\"shell\":\"H20-T25-T23\",\"size\":4500}"
+      ],
+      "seed": 4,
+      "steps": 60000,
+      "from": 54500,
+      "to": 60000,
+      "seconds": 28,
+      "follow": "0:25/10.3/21.4, 9:25/10.3/21.4, 18:50/10.4/21",
+      "zoom": "0:2, 9:2, 19:1.1",
+      "turn": "0:-42, 28:-30",
+      "pitch": "0:4, 28:10",
+      "cut": 1,
+      "open": "H,T",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "faint": 0,
+      "smooth": 0.25,
+      "text": [
+        "1.2-7.5 Two cells, each with its own genome. Both go on growing",
+        "18-26 The empty bubble had the same loose atoms and the same time. It is as it was at the start"
+      ]
+    }
+  ]
+}

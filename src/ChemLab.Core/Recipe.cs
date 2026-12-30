@@ -97,11 +97,12 @@ public sealed class Recipe
         Require(p.Dt is > 0 and <= 0.1f, "physics.dt must be above 0 and at most 0.1");
         Require(p.Temperature is >= 0 and < 1000, "physics.temperature must be between 0 and 1000");
         Require(p.Friction is > 0 and < 1000, "physics.friction must be above 0 and below 1000");
-        Require(p.Repulsion >= 0 && p.BondStrength >= 0 && p.Stiffness >= 0 && p.FreeRepulsion >= 0, "physics strengths must not be negative");
+        Require(p.Repulsion >= 0 && p.BondStrength >= 0 && p.Stiffness >= 0 && p.FreeRepulsion >= 0 && p.FreeAttraction >= 0, "physics strengths must not be negative");
+        Require(Elements.Values.All(e => e.Stiffness is null or >= 0), "the stiffness of an element must not be negative");
         Require(p.BondLength is > 0 and <= 5, "physics.bondLength must be above 0 and at most 5");
-        Require(p.Tension is >= 0.5f and <= 1.5f, "physics.tension must be between 0.5 and 1.5");
+        Require(Elements.Values.Select(e => e.Tension).Append(p.Tension).All(t => t is null or (>= 0.5f and <= 1.5f)), "a tension must be between 0.5 and 1.5");
         Require(p.Skin is null or (>= 0.1f and <= 3), "physics.skin must be between 0.1 and 3");
-        float stiffest = Math.Max(p.Repulsion, Math.Max(p.BondStrength, p.Stiffness));
+        float stiffest = Math.Max(p.Repulsion, Math.Max(p.BondStrength, Elements.Values.Select(e => e.Stiffness ?? 0).Append(p.Stiffness).Max()));
         Require(p.Dt * MathF.Sqrt(2 * stiffest) < 1.2f, $"physics.dt = {p.Dt} is too large for a strength of {stiffest}; use at most {1.1f / MathF.Sqrt(2 * stiffest):0.####}");
 
         Require(Elements.Count is > 0 and <= 64, "define between 1 and 64 elements");
@@ -179,6 +180,8 @@ public sealed class PhysicsSettings
     public float Tension { get; set; } = 1;
     /// <summary>Factor on the repulsion of unbonded atoms in state 0. Below 1 they can slip through chains and membranes.</summary>
     public float FreeRepulsion { get; set; } = 1;
+    /// <summary>Factor on the attraction of the same atoms. At 0, only atoms that have reacted attract others.</summary>
+    public float FreeAttraction { get; set; } = 1;
     /// <summary>Extra reach of the neighbour lists. Affects speed only; chosen automatically when absent.</summary>
     public float? Skin { get; set; }
 }
@@ -190,6 +193,9 @@ public sealed class ElementSettings
     /// <summary>State of free atoms at the start and after a flood.</summary>
     public int State { get; set; }
     public int MaxBonds { get; set; } = Engine.MaxBonds;
+    /// <summary>Instead of physics.stiffness and physics.tension, where an atom of this element is the middle one.</summary>
+    public float? Stiffness { get; set; }
+    public float? Tension { get; set; }
     public string Color { get; set; } = "#cccccc";
     /// <summary>Drawing size only; it does not change the physics.</summary>
     public float DrawSize { get; set; } = 1;
