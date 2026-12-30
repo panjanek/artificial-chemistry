@@ -1,0 +1,49 @@
+{
+  "description": "Recipe 11: predators (red) and prey (green), first one hunt in slow motion, then the whole population.",
+  "title": "Predators and prey",
+  "subtitle": "[#f43f5e]Red[/] strands must break a [#a3e635]green[/] one before they can copy themselves",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/11-coexistence.json",
+      "set": [
+        "space.size=[80,45]"
+      ],
+      "seed": 2,
+      "steps": 220000,
+      "from": 390,
+      "seconds": 42,
+      "every": "0:0.02, 4:0.02, 6:2, 8:3..9, 30:3..9, 42:20",
+      "follow": "217",
+      "zoom": "0:4.2, 30:4, 42:1.3",
+      "glow": "0:0.5, 30:0.45, 42:0.25",
+      "text": [
+        "@455+5 The red strand breaks a green one. Now it is fed",
+        "@800+5 Fed, it collects atoms for a copy of itself",
+        "@1625+5 Two predators. Both are hungry again",
+        "@6500+5 The green ones copy themselves without hunting"
+      ],
+      "paint": "G=#f43f5e,B=#a3e635"
+    },
+    {
+      "recipe": "../recipes/11-coexistence.json",
+      "set": [
+        "space.size=[80,45]"
+      ],
+      "seed": 2,
+      "steps": 220000,
+      "from": 90000,
+      "to": 215000,
+      "seconds": 26,
+      "smooth": 0.35,
+      "glow": 0.2,
+      "text": [
+        "1.5-8 Later, and much faster: about 220 prey and 35 predators",
+        "@140000+6 The predators multiply",
+        "@190000+6 Now they outnumber their prey"
+      ],
+      "paint": "G=#f43f5e,B=#a3e635"
+    }
+  ]
+}

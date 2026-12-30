@@ -1,0 +1,31 @@
+{
+  "description": "The replicator of recipe 07 in three dimensions.",
+  "title": "The same rules in three dimensions",
+  "subtitle": "One strand of four atoms in a box of loose atoms",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/07-replicator-proofreading.json",
+      "set": [
+        "space.dim=3",
+        "space.size=[40,22.5,22.5]"
+      ],
+      "seed": 4,
+      "steps": 60000,
+      "seconds": 64,
+      "every": "0:0.02, 4:0.02, 6:3, 8:3..16, 32:3..16, 42:16, 52:40, 64:60",
+      "follow": "0",
+      "zoom": "0:4.2, 30:3.8, 48:1.15",
+      "turn": "0:0, 64:210",
+      "glow": 0.35,
+      "faint": "0:0.08, 30:0.08, 48:0.13",
+      "text": [
+        "@210+5 Every atom of the strand catches one of its own kind",
+        "@2415+5 The two strands separate",
+        "@3300+5 Both start again",
+        "@20000+7 After 25,000 steps there are 186 strands"
+      ]
+    }
+  ]
+}

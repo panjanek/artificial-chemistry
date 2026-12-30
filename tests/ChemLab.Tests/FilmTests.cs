@@ -1,0 +1,280 @@
+using System.Numerics;
+using NUnit.Framework;
+
+namespace ChemLab.Tests;
+
+/// <summary>Videos are calmer than the simulation, but show the same bonds at the same time.</summary>
+[Parallelizable(ParallelScope.All)]
+public class FilmTests
+{
+    static Recipe Make(string elements, string molecules = "", string rules = "", int size = 20, int dim = 2) => Recipe.Parse($$"""
+        {
+          "name": "film", "steps": 100000,
+          "space": { "dim": {{dim}}, "size": [{{string.Join(",", Enumerable.Repeat(size, dim))}}] },
+          "elements": { {{elements}} }, "molecules": [ {{molecules}} ], "rules": [ {{rules}} ]
+        }
+        """);
+
+    static Recipe Pairs() => Make("""
+        "A": { "count": 40, "color": "#ff0000" }, "B": { "count": 40, "color": "#0000ff" }
+        """, rules: "\"A0 + B0 -> A1-B1 @0.2\", \"A1-B1 -> A0 + B0 @0.002\"");
+
+    /// <summary>The scenes at the given steps, and what the simulation itself looked like at these steps.</summary>
+    static (List<Scene> scenes, List<(Vector3[] at, HashSet<(int, int)> bonds)> truth) Film(Recipe recipe, IReadOnlyList<double> steps, Look look)
+    {
+        var samples = Motion.Samples(steps);
+        var truth = new List<(Vector3[], HashSet<(int, int)>)>();
+        IEnumerable<Engine> Run()
+        {
+            using var e = new Engine(recipe, 1);
+            foreach (var (step, picture) in samples)
+            {
+                e.Run(step - e.Step);
+                if (picture == Math.Floor(picture))
+                {
+                    var at = new Vector3[e.AtomCount];
+                    var bonds = new HashSet<(int, int)>();
+                    for (int i = 0; i < e.AtomCount; i++)
+                    {
+                        at[e.Id(i)] = e.Position(i);
+                        for (int k = 0; k < e.BondCount(i); k++) if (e.Id(e.Bond(i, k)) > e.Id(i)) bonds.Add((e.Id(i), e.Id(e.Bond(i, k))));
+                    }
+                    truth.Add((at, bonds));
+                }
+                yield return e;
+            }
+        }
+        return (new Motion(look, recipe).Scenes(Run(), samples).ToList(), truth);
+    }
+
+    static List<double> Every(double steps, int count) => [.. Enumerable.Range(0, count).Select(k => k * steps)];
+
+    // ---------------------------------------------------------------- timelines
+
+    [Test]
+    public void TimelinesChangeGradually()
+    {
+        var zoom = Timeline.Ratio("zoom", "2:4, 6:1");
+        Assert.That(new double[] { 0, 2, 4, 6, 99 }.Select(zoom), Is.EqualTo(new double[] { 4, 4, 2, 1, 1 }).Within(1e-6), "half-way between 4 and 1 is 2");
+        Assert.That(Timeline.Ratio("zoom", "3")(50), Is.EqualTo(3));
+        var turn = Timeline.Linear("turn", "0:-90, 10:90");
+        Assert.That(new double[] { 0, 5, 10 }.Select(turn), Is.EqualTo(new double[] { -90, 0, 90 }).Within(1e-6));
+        Assert.That(Timeline.Pace("every", "3..20")(7), Is.EqualTo((3, 20)));
+    }
+
+    [Test]
+    public void MistakesInTimelinesAreReported([Values("", "x", "0:4, 0:5", "5:1, 2:1", "0:1, 3", "0", "-1")] string text) =>
+        Assert.That(() => Timeline.Ratio("zoom", text), Throws.TypeOf<RecipeException>().With.Message.Contains("--zoom"));
+
+    [Test]
+    public void AVideoIsSlowOnlyAroundEvents()
+    {
+        var steps = Timeline.Steps(Timeline.Pace("every", "2..50"), 100, 1_000_000, 900, 30, [5000, 5010]);
+        var speed = steps.Zip(steps.Skip(1), (a, b) => (at: a, by: b - a)).ToList();
+        Assert.That(steps[0], Is.EqualTo(100));
+        double[] slow = [.. speed.Where(s => s.at is > 4980 and < 5030).Select(s => s.by)], fast = [.. speed.Where(s => s.at is < 4000 or > 6000).Select(s => s.by)];
+        Assert.That(slow, Is.All.EqualTo(2).Within(1e-6));
+        Assert.That(slow, Has.Length.GreaterThan(20));
+        Assert.That(fast, Is.All.EqualTo(50).Within(1e-6));
+        Assert.That(fast, Has.Length.GreaterThan(100));
+        Assert.That(speed.Zip(speed.Skip(1), (a, b) => b.by / a.by), Is.All.InRange(0.85, 1.15), "no sudden change");
+        Assert.That(Timeline.Steps(Timeline.Pace("every", "10"), 0, 95, 900, 30, []), Is.EqualTo(Enumerable.Range(0, 10).Select(k => 10.0 * k)), "the end of the run is the end of the video");
+    }
+
+    [Test]
+    public void SamplesContainEveryPicture([Values(0.5, 3, 40)] double every)
+    {
+        var steps = Every(every, 10);
+        var samples = Motion.Samples(steps);
+        Assert.That(samples.Where(s => s.picture == Math.Floor(s.picture)).Select(s => s.step), Is.EqualTo(steps.Select(s => (long)Math.Round(s))));
+        Assert.That(samples.Zip(samples.Skip(1)).All(p => p.First.step <= p.Second.step && p.First.picture < p.Second.picture));
+        Assert.That(samples, Has.Count.EqualTo(every == 40 ? 9 * 4 + 1 : 10));
+    }
+
+    // ---------------------------------------------------------------- motion
+
+    [Test]
+    public void WithoutSmoothingAtomsAreWhereTheSimulationHasThem()
+    {
+        var recipe = Make("""
+            "A": { "count": 30 }
+            """);
+        var (scenes, truth) = Film(recipe, Every(10, 20), new Look { Smoothness = 0 });
+        Assert.That(scenes, Has.Count.EqualTo(20));
+        for (int k = 0; k < 20; k++)
+            for (int i = 0; i < 30; i++) Assert.That(scenes[k].Offset(truth[k].at[i], scenes[k].Position[i]).Length(), Is.LessThan(1e-3));
+    }
+
+    [Test]
+    public void SmoothMotionHasNoTrembling()
+    {
+        var (scenes, truth) = Film(Pairs(), Every(10, 90), new Look { Smoothness = 6 });
+        // The change of velocity from picture to picture is what the eye sees as trembling.
+        double Trembling(Func<int, int, Vector3> at) => Enumerable.Range(1, 88).Average(k => Enumerable.Range(0, 80).Average(i =>
+            (scenes[0].Offset(at(k, i), at(k + 1, i)) - scenes[0].Offset(at(k - 1, i), at(k, i))).Length()));
+        double raw = Trembling((k, i) => truth[k].at[i]), smooth = Trembling((k, i) => scenes[k].Position[i]);
+        Assert.That(smooth, Is.LessThan(raw / 5), $"raw {raw:0.000}, smooth {smooth:0.000}");
+        // Everything still happens in the same place.
+        double distance = Enumerable.Range(20, 50).Average(k => Enumerable.Range(0, 80).Average(i => scenes[k].Offset(truth[k].at[i], scenes[k].Position[i]).Length()));
+        Assert.That(distance, Is.LessThan(1.2));
+    }
+
+    [Test]
+    public void VideosShowTheBondsOfTheSimulation()
+    {
+        var (scenes, truth) = Film(Pairs(), Every(10, 90), new Look { Smoothness = 3 });
+        int complete = 0;
+        for (int k = 0; k < scenes.Count; k++)
+        {
+            var scene = scenes[k];
+            var drawn = Enumerable.Range(0, scene.Bonds.Length / 2).ToDictionary(b => (scene.Bonds[2 * b].atom, scene.Bonds[2 * b + 1].atom), b => scene.Growth[2 * b]);
+            foreach (var (bond, growth) in drawn)
+            {
+                bool Exists(int picture) => picture < 0 || picture >= truth.Count || truth[picture].bonds.Contains(bond);
+                if (Enumerable.Range(k - 9, 19).All(Exists)) Assert.That(growth, Is.EqualTo(1).Within(1e-3), "a lasting bond is drawn completely");
+                else Assert.That(growth, Is.LessThan(1));
+                if (growth < 0.999f) continue;
+                complete++;
+                Assert.That(scene.Offset(scene.Position[bond.Item1], scene.Position[bond.Item2]).Length(), Is.InRange(0.8, 1.25));
+            }
+            foreach (var bond in truth[k].bonds) Assert.That(drawn.GetValueOrDefault(bond), Is.GreaterThan(0.1), "every bond is visible");
+        }
+        Assert.That(complete, Is.GreaterThan(100));
+        Assert.That(scenes.Sum(s => s.Flashes.Length), Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void MoleculesStayTogetherInATimeLapse()
+    {
+        // The ring takes in atoms that were anywhere in the box a moment ago. Pulled the shorter way at that time, some would end up around the box.
+        var recipe = Make("""
+            "M": { "count": 160 }
+            """, molecules: """{ "ring": "M1", "size": 12 }""", rules: "\"a:M1-b:M1 + c:M0 -> a:M1-c:M1-b:M1 @0.01\"", size: 24);
+        var (scenes, truth) = Film(recipe, Every(200, 60), new Look { Smoothness = 6 });
+        Assert.That(truth[^1].bonds, Has.Count.GreaterThan(40), "it grows");
+        foreach (var scene in scenes)
+        {
+            var old = Enumerable.Range(0, scene.Bonds.Length / 2).Where(b => scene.Growth[2 * b] > 0.999f).ToList();
+            var long_ = old.Where(b => scene.Offset(scene.Position[scene.Bonds[2 * b].atom], scene.Position[scene.Bonds[2 * b + 1].atom]).Length() > 1.4f).ToList();
+            Assert.That(long_, Has.Count.LessThanOrEqualTo(old.Count / 10), $"step {scene.Step}: stretched bonds");
+        }
+    }
+
+    [Test]
+    public void OnlyChosenMoleculesAreShownClearly()
+    {
+        var recipe = Make("""
+            "A": { "count": 5, "color": "#ff0000" }, "B": { "count": 5, "color": "#00ff00" }
+            """, molecules: """{ "structure": "A1-B1", "count": 2 }, { "structure": "A1-A1-A1", "count": 1 }""");
+        bool[] Clear(params string[] highlight) => [.. Film(recipe, [0, 1], new Look { Highlight = highlight }).scenes[0].Solid!.Select(s => s > 0.5f)];
+        bool[] Atoms(params int[] numbers) => [.. Enumerable.Range(0, Clear().Length).Select(numbers.Contains)];
+        Assert.That(Clear("2+"), Is.EqualTo(Atoms(0, 1, 2, 3, 4, 5, 6)));
+        Assert.That(Clear("3+"), Is.EqualTo(Atoms(4, 5, 6)));
+        Assert.That(Clear("*B*"), Is.EqualTo(Atoms(0, 1, 2, 3)));
+        Assert.That(Clear("*B*", "AAA"), Is.EqualTo(Atoms(0, 1, 2, 3, 4, 5, 6)));
+
+        var plain = Film(recipe, [0, 1], new Look()).scenes[0].Color;
+        Assert.That(plain[0], Is.EqualTo(plain[4]).And.Not.EqualTo(plain[1]), "colours of elements");
+        var painted = Film(recipe, [0, 1], new Look { Paint = [("B", "own")], Elements = new Dictionary<string, string> { ["A"] = "#0000ff" } }).scenes[0].Color;
+        Assert.That(painted[0], Is.Not.EqualTo(painted[2]), "each molecule with a B has its own colour");
+        Assert.That(painted[4], Is.EqualTo(new Vector3(0, 0, 1)), "the others have the new colour of their element");
+        Assert.That(() => new Motion(new Look { Paint = [("X", "own")] }, recipe), Throws.TypeOf<RecipeException>());
+    }
+
+    // ---------------------------------------------------------------- pictures
+
+    static int Brightness(Image image, Vector2 at)
+    {
+        int best = 0;
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                var (r, g, b) = image[Math.Clamp((int)at.X + dx, 0, image.Width - 1), Math.Clamp((int)at.Y + dy, 0, image.Height - 1)];
+                best = Math.Max(best, r + g + b);
+            }
+        return best;
+    }
+
+    [Test]
+    public void TheBackgroundIsFaintAndMoleculesAreBright([Values(2, 3)] int dim)
+    {
+        var recipe = Make("""
+            "A": { "count": 6, "color": "#ffffff" }
+            """, molecules: """{ "structure": "A1-A1", "count": 1 }""", dim: dim);
+        var scene = Film(recipe, [0, 1], new Look()).scenes[0];
+        foreach (int atom in new[] { 0, 3 }) // one of the pair, and a free one
+        {
+            var middle = new Vector2(150, 150);
+            var view = new View { Width = 300, Height = 300, Centre = scene.Position[atom], Zoom = 2, Glow = 0 };
+            int bright = Brightness(new Renderer().Draw(scene, view), middle), dark = Brightness(new Renderer().Draw(scene, view with { Faint = 0 }), middle);
+            if (atom == 0) Assert.That(bright, Is.GreaterThan(500));
+            else Assert.That(bright, Is.InRange(dark + 60, 420));
+        }
+    }
+
+    [Test]
+    public void ThingsOutOfFocusBecomeBackground()
+    {
+        var recipe = Make("""
+            "A": { "count": 0, "color": "#ffffff" }
+            """, molecules: """{ "structure": "A1-A1-A1", "count": 4 }""");
+        var scene = Film(recipe, [0, 1], new Look()).scenes[0];
+        int far = Enumerable.Range(1, 3).Select(m => 3 * m).MaxBy(i => scene.Offset(scene.Position[0], scene.Position[i]).Length());
+        var offset = scene.Offset(scene.Position[0], scene.Position[far]);
+        Assume.That(offset.Length(), Is.GreaterThan(7));
+        int At(float focus) => Brightness(new Renderer().Draw(scene, new View { Width = 400, Height = 400, Centre = scene.Position[0], Glow = 0, Focus = focus }), new(200 + 20 * offset.X, 200 - 20 * offset.Y));
+        Assert.That(At(0), Is.GreaterThan(500));
+        Assert.That(At(3), Is.LessThan(420));
+    }
+
+    [Test]
+    public void ACutOpensTheWallButNotWhatIsBehindIt()
+    {
+        var recipe = Make("""
+            "A": { "count": 0, "color": "#ffffff" }, "B": { "count": 0, "color": "#ffffff" }
+            """, molecules: """{ "structure": "A1-A1", "count": 1 }, { "structure": "B1-B1", "count": 1 }""", dim: 3);
+        var look = new Look { Open = ["A"] };
+        var scene = Film(recipe, [0, 1], look).scenes[0];
+        foreach (var (first, cutAway) in new[] { (0, true), (2, false) })
+        {
+            // The camera looks along the z axis, and the molecule lies 4 units before the middle.
+            var middle = scene.Position[first] - 4 * Vector3.UnitZ;
+            int Seen(float cut) => Brightness(new Renderer().Draw(scene, new View { Width = 300, Height = 300, Centre = middle, Zoom = 1.5f, Yaw = 0, Pitch = 0, Glow = 0, Frame = false, Cut = cut }), new(150, 150));
+            Assert.That(Seen(0), Is.GreaterThan(200), "without a cut");
+            Assert.That(Seen(1), cutAway ? Is.LessThan(120) : Is.GreaterThan(200), "cut to the middle");
+        }
+        Assert.That(() => new Motion(new Look { Open = ["X"] }, recipe).Scenes([new Engine(recipe, 1)], [(0, 0)]).ToList(), Throws.TypeOf<RecipeException>().With.Message.Contains("'X'"));
+    }
+
+    [Test]
+    public void TextIsDrawnIntoTheVideo()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"chemlab-{Guid.NewGuid():N}.mp4");
+        try
+        {
+            long[] sizes = [.. new[] { null, "hello" }.Select(text =>
+            {
+                string? ass = text is null ? null : $"""
+                    [Script Info]
+                    PlayResX: 320
+                    PlayResY: 240
+                    [V4+ Styles]
+                    Format: Name, Fontname, Fontsize, PrimaryColour, Alignment
+                    Style: S,Arial,60,&H00FFFFFF,5
+                    [Events]
+                    Format: Layer, Start, End, Style, Text
+                    Dialogue: 0,0:00:00.00,0:00:09.00,S,{text}
+                    """;
+                using (var video = new VideoWriter(path, 320, 240, 10, subtitles: ass))
+                {
+                    for (int k = 0; k < 5; k++) video.Add(new Image(320, 240));
+                    video.Finish();
+                }
+                return new FileInfo(path).Length;
+            })];
+            Assert.That(sizes[1], Is.GreaterThan(sizes[0] + 200), "black pictures with words need more space than black pictures");
+            Assert.That(Directory.GetDirectories(Path.GetTempPath(), "chemlab-text-*").Where(d => Directory.GetCreationTimeUtc(d) > DateTime.UtcNow.AddSeconds(-1)), Is.Empty);
+        }
+        finally { File.Delete(path); }
+    }
+}

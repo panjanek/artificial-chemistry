@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -288,7 +288,7 @@ Using all 16 cores is often slower than using 12, so the program leaves some fre
 | 160 | 2.1–2.3 | 1.0–1.1 | 0.8 | 83 s |
 | 667 | 4.2–4.6 | 1.6–2.7 | 1.4 | 20 s |
 
-By default a video shows the whole run in 30 seconds. Growth and large structures are easy to follow, but small molecules jump. `--every 40` with `--from` gives a smooth close-up. I also tried motion blur, averaging eight moments per frame. It turned molecules into smears and doubled the file size, so it was removed.
+By default a video shows the whole run in 30 seconds. Growth and large structures are easy to follow, but small molecules jump. `--every 40` with `--from` gives a smooth close-up. I also tried motion blur, averaging eight moments per frame. It turned molecules into smears and doubled the file size, so it was removed. (Section 18 has a better way: averaging the paths instead of the pictures.)
 
 **Speed** on the idle machine: 8 ms for a 1080 x 1080 frame of the cell recipe, 11 ms for a 1080 x 810 frame of the 3D lipids. A 30-second video of the cell recipe takes 18 seconds and is 40 MB; random motion compresses badly, and `--quality 28` makes it smaller.
 
@@ -710,3 +710,29 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe run recipes/18-found-replicator.
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/07-replicator-proofreading.json --seeds 8 --steps 2000000 --no-growth --variant "sloppy: molecules.0.count=0; environment.mutation=0.00001; environment.flood.every=50000; rules.+=x3+y6 -> x2-y3 @0.001"
 ```
+
+## 18. Calm videos, and a bubble that bursts
+
+![A bubble with strands inside, cut open and then bursting](media/bubble-3d.png)
+
+### Why the atoms trembled
+
+A bond vibrates once in about 16 steps, and a video has 3 to 100 steps between two pictures. Every picture therefore caught the vibration at another moment. `video` now averages the path of each atom over about 0.4 seconds of film and then moves bonded atoms back to the proper distance, because averaging alone would shrink molecules that turn quickly. The bonds themselves are not averaged: a bond is drawn when it exists. Tests compare the bonds in the pictures with those in the simulation.
+
+The other changes are for the eye: molecules are bright and free atoms faint, the video can slow down while the followed molecule changes, and `film` joins several shots with captions. The seven files in `films/` make the series.
+
+### A closed bubble in 3D
+
+Section 16 ended with cells in 2D only. Twelve attempts to get a closed bubble in 3D from loose lipids (800 to 1,600 molecules, several strengths, ranges and stiffnesses, 0.9 to 2.1 million steps) gave lumps and flat sheets, some of them joined across the edge of the box, but no closed bubble. So a bubble can now be placed at the start (`"shell"` in a recipe). It is designed, not emerged. Recipe 20 puts three strands of recipe 07 into a bubble of 2,400 lipids:
+
+| | Seeds | Result after 60,000 steps |
+|---|---|---|
+| With strands inside | 1–4 | **Bursts in 4 of 4**, between steps 40,000 and 60,000 |
+| Without strands | 1–3 | Whole in 3 of 3 |
+
+- **The wall is selective without any rule for it.** Single atoms cross it slowly, about ten in 1,000 steps. Before the wall tore, no strand was outside at any check.
+- **The strands feed on what leaks in.** They use up the food inside within 10,000 steps, at about 80 strands. After that they grow only as fast as atoms arrive, to between 140 and 170.
+- **Then the wall tears.** One hole opens and the strands escape. In the run of the film, their number outside rises from 6 to 613 within 10,000 steps.
+- The bubble does not divide. For that, the strands would have to make new lipids, as they make wall material in recipe 15. That is the natural next experiment for 3D.
+
+The numbers come from counting atoms and strands inside and outside the mean radius of the wall every 5,000 steps. A small bubble of 1,000 lipids got thin spots by itself in 1 of 3 runs, so size matters.

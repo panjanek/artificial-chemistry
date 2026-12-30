@@ -17,6 +17,18 @@ public sealed record View
     /// <summary>Drawing size of unused atoms; 0 hides them.</summary>
     public float UnusedSize { get; init; } = 0.6f;
 
+    // Only for scenes with smooth motion:
+    /// <summary>Molecules further than this from the centre become part of the background; 0 for no limit.</summary>
+    public float Focus { get; init; }
+    /// <summary>Brightness of the background atoms.</summary>
+    public float Faint { get; init; } = 0.13f;
+    /// <summary>How much light spreads around bright things.</summary>
+    public float Glow { get; init; } = 0.5f;
+    /// <summary>3D only: 1 removes everything nearer than the middle, to look into hollow things; 0 removes nothing.</summary>
+    public float Cut { get; init; }
+    /// <summary>3D only: draw the edges of the box.</summary>
+    public bool Frame { get; init; } = true;
+
     /// <summary>A picture size with the shape of the box, or 4:3 for a 3D box. Even numbers, as video formats need.</summary>
     public static (int width, int height) FitSize(Vector3 box, int longSide)
     {
@@ -42,7 +54,7 @@ public sealed class Renderer
     /// <summary>A ball or, if it has a length, a stick from (X, Y, Z) to (X, Y, Z) + (Dx, Dy, Dz). X, Y and radii in fine pixels, Z in atom diameters towards the viewer.</summary>
     struct Shape
     {
-        public float X, Y, Z, Dx, Dy, Dz, R, Thickness;
+        public float X, Y, Z, Dx, Dy, Dz, R, Thickness, Opacity;
         public Vector3 Color;
         public bool IsStick;
     }
@@ -53,8 +65,13 @@ public sealed class Renderer
         public int[] Shape = [];
     }
 
+    /// <summary>A soft spot that adds light: a background atom, or the flash of a new bond. X, Y and R in picture pixels.</summary>
+    readonly record struct Spot(float X, float Y, float Z, float R, Vector3 Light, bool IsFlash);
+
     readonly ThreadLocal<BandBuffer> buffers = new(() => new());
     readonly List<Shape> shapes = [];
+    readonly List<Spot> spots = [];
+    Vector3[] light = [];
 
     public Image Draw(Scene scene, View view)
     {
@@ -62,6 +79,8 @@ public sealed class Renderer
         var image = new Image(view.Width, view.Height);
         float scale = Project(scene, view, width, height);
         var list = shapes.ToArray();
+        bool film = scene.Solid is not null;
+        if (film && light.Length != view.Width * view.Height) light = new Vector3[view.Width * view.Height];
         int margin = (int)Math.Min(MaxShadePixels, ShadeReach * scale) + 1;
 
         // Each band lists the shapes that touch it, including the rows around it that are needed for shading.
@@ -75,7 +94,8 @@ public sealed class Renderer
             for (int b = Math.Max(0, (int)MathF.Floor(top / BandRows)); b <= Math.Min(bands - 1, (int)MathF.Floor(bottom / BandRows)); b++) perBand[b].Add(i);
         }
         float reach = scene.Is3D ? Vector3.Distance(Vector3.Zero, scene.Box) / 2 : 0;
-        Parallel.For(0, bands, b => DrawBand(image, list, perBand[b], b * BandRows, Math.Min(height, (b + 1) * BandRows), width, height, margin, scale, reach));
+        Parallel.For(0, bands, b => DrawBand(image, film ? light : null, list, perBand[b], b * BandRows, Math.Min(height, (b + 1) * BandRows), width, height, margin, scale, reach));
+        if (film) Develop(image, view.Glow);
         return image;
     }
 
@@ -83,6 +103,7 @@ public sealed class Renderer
     float Project(Scene scene, View view, int width, int height)
     {
         shapes.Clear();
+        spots.Clear();
         var box = scene.Box;
         var centre = view.Centre ?? box / 2;
         float scale, distance = 0, middle = height / 2f;
@@ -94,9 +115,16 @@ public sealed class Renderer
             if (view.Centre is null) middle += shift * scale;
             scale *= view.Zoom;
             turn = Matrix4x4.CreateRotationY(float.DegreesToRadians(view.Yaw)) * Matrix4x4.CreateRotationX(float.DegreesToRadians(view.Pitch));
-            AddBoxFrame();
+            // In a close-up, an edge that passes near the camera would only be in the way.
+            float visible = scene.Solid is null ? 1 : Math.Clamp((2.4f - view.Zoom) / 0.8f, 0, 1);
+            if (view.Frame && visible > 0) AddBoxFrame(visible);
         }
         else scale = Math.Min(width / box.X, height / box.Y) * view.Zoom;
+        if (scene.Solid is not null)
+        {
+            ProjectFilm(scene.Solid);
+            return scale;
+        }
 
         for (int i = 0; i < scene.Position.Length; i++)
         {
@@ -114,6 +142,73 @@ public sealed class Renderer
         }
         return scale;
 
+        void ProjectFilm(float[] solid)
+        {
+            float fog = scene.Is3D ? box.Length() / 2 : 0;
+            for (int i = 0; i < scene.Position.Length; i++)
+            {
+                var (at, size) = Place(i);
+                foreach (var copy in Copies(at, 1))
+                {
+                    float sharp = Sharpness(i, copy), clear = solid[i] * sharp;
+                    if (clear > 0.02f) Add(Shrink(i, copy, sharp), default, scene.Radius[i] * BallScale * Swell(solid[i], sharp) * size, scene.Color[i], Opacity(solid[i], sharp) * Math.Min(1, 2 * size), scene.Whole[i]);
+                    if (clear < 0.98f && view.Faint > 0 && view.UnusedSize > 0) AddSpot(copy, scene.Radius[i] * BallScale * view.UnusedSize, scene.Color[i] * (view.Faint * (1 - clear) * size), false);
+                }
+            }
+            for (int k = 0; k < scene.Bonds.Length; k++)
+            {
+                var (atom, toPartner) = scene.Bonds[k];
+                float growth = scene.Growth[k] * scene.Growth[k] * (3 - 2 * scene.Growth[k]);
+                var (at, size) = Place(atom);
+                foreach (var copy in Copies(at, 1))
+                {
+                    float sharp = Sharpness(atom, copy), clear = Math.Max(solid[atom], 0.12f);
+                    if (clear * sharp <= 0.02f) continue;
+                    float length = size * growth / 2, r = StickRadius * (0.5f + 0.5f * growth) * size;
+                    if (scene.Is3D) (length, r) = (length * sharp, r * Swell(clear, sharp));
+                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom]);
+                }
+            }
+            foreach (var (at, strength, color) in scene.Flashes)
+                foreach (var copy in Copies(scene.Offset(centre, at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength), true);
+
+            // In 3D, molecules are kept in one piece and fade where they leave the box to come back on the other side.
+            (Vector3 at, float size) Place(int i)
+            {
+                if (!scene.Is3D) return (scene.Offset(centre, scene.Position[i]), 1);
+                var middle = scene.Offset(centre, scene.Middle[i]);
+                var share = Vector3.Abs(middle) * 2 / box;
+                float size = Math.Clamp((1 - Math.Max(share.X, Math.Max(share.Y, share.Z))) / 0.08f, 0, 1);
+                return (middle + size * (scene.Position[i] - scene.Middle[i]), size);
+            }
+
+            // Something half visible still hides what is behind it. Therefore, things in 3D appear and disappear mainly by their size.
+            float Swell(float solid, float sharp) => scene.Is3D ? MathF.Sqrt(solid) * sharp : 0.6f + 0.4f * solid * sharp;
+            float Opacity(float solid, float sharp) => scene.Is3D ? 0.4f + 0.6f * solid : solid * sharp;
+            Vector3 Shrink(int atom, Vector3 at, float sharp) => scene.Is3D && sharp < 1 ? Vector3.Lerp(scene.Offset(centre, scene.Middle[atom]), at, sharp) : at;
+
+            // A whole molecule is either in focus or not.
+            float Sharpness(int atom, Vector3 at)
+            {
+                if (view.Focus == 0) return 1;
+                if (atom >= 0) at = scene.Is3D ? scene.Offset(centre, scene.Middle[atom]) : at - scene.Offset(scene.Middle[atom], scene.Position[atom]);
+                float x = Math.Clamp(3 - 2 * at.Length() / view.Focus, 0, 1); // fades between 1 and 1.5 times the limit
+                return x * x * (3 - 2 * x);
+            }
+
+            void AddSpot(Vector3 at, float r, Vector3 color, bool isFlash)
+            {
+                var a = Vector3.Transform(at, turn);
+                if (distance > 0 && (a.Z > distance * 0.9f || view.Cut > 0 && a.Z > CutAt())) return;
+                float near = distance > 0 ? distance / (distance - a.Z) : 1, x = (width / 2f + a.X * scale * near) / Fine, y = (middle - a.Y * scale * near) / Fine;
+                if (fog > 0 && !isFlash) color *= MathF.Exp(-MathF.Abs(a.Z) / (0.35f * fog)); // so that the many layers of a deep box do not add up
+                r *= scale * near / Fine;
+                if (x > -r && x < width / Fine + r && y > -r && y < height / Fine + r) spots.Add(new(x, y, isFlash ? scene.Is3D ? a.Z + 1 : float.MaxValue : scene.Is3D ? a.Z : float.MinValue, r, color, isFlash));
+            }
+        }
+
+        float CutAt() => Math.Max(box.X, Math.Max(box.Y, box.Z)) * 0.6f * (1 - view.Cut);
+
         // Near the edge of a flat box an atom is also visible on the opposite side.
         IEnumerable<Vector3> Copies(Vector3 at, float r)
         {
@@ -125,10 +220,12 @@ public sealed class Renderer
             if (sideX != 0 && sideY != 0) yield return at + new Vector3(sideX, sideY, 0);
         }
 
-        void Add(Vector3 at, Vector3 along, float r, Vector3 color)
+        void Add(Vector3 at, Vector3 along, float r, Vector3 color, float opacity = 1, bool whole = false)
         {
             var a = Vector3.Transform(at, turn);
             var b = Vector3.Transform(at + along, turn);
+            if (view.Cut > 0 && scene.Is3D && !whole) r *= Math.Clamp((CutAt() - a.Z) / 0.7f, 0, 1);
+            if (r <= 0 || opacity <= 0) return;
             float nearA = 1, nearB = 1;
             if (distance > 0)
             {
@@ -136,13 +233,13 @@ public sealed class Renderer
                 (nearA, nearB) = (distance / (distance - a.Z), distance / (distance - b.Z));
             }
             float x = width / 2f + a.X * scale * nearA, y = middle - a.Y * scale * nearA;
-            var shape = new Shape { X = x, Y = y, Z = a.Z, R = r * scale * nearA, Thickness = r, Color = color, IsStick = along != default };
+            var shape = new Shape { X = x, Y = y, Z = a.Z, R = r * scale * nearA, Thickness = r, Color = color, Opacity = opacity, IsStick = along != default };
             if (shape.IsStick) (shape.Dx, shape.Dy, shape.Dz) = (width / 2f + b.X * scale * nearB - x, middle - b.Y * scale * nearB - y, b.Z - a.Z);
             float right = Math.Max(x, x + shape.Dx) + shape.R, left = Math.Min(x, x + shape.Dx) - shape.R;
             if (right >= 0 && left <= width) shapes.Add(shape);
         }
 
-        void AddBoxFrame()
+        void AddBoxFrame(float visible)
         {
             for (int corner = 0; corner < 8; corner++)
                 for (int axis = 0; axis < 3; axis++)
@@ -151,7 +248,7 @@ public sealed class Renderer
                     var from = new Vector3((corner & 1) - 0.5f, (corner >> 1 & 1) - 0.5f, (corner >> 2 & 1) - 0.5f) * box;
                     var along = new Vector3(axis == 0 ? box.X : 0, axis == 1 ? box.Y : 0, axis == 2 ? box.Z : 0);
                     const int parts = 16; // short pieces follow the perspective better
-                    for (int k = 0; k < parts; k++) Add(from + along * k / parts, along / parts, 0.0012f * box.Length(), FrameColor);
+                    for (int k = 0; k < parts; k++) Add(from + along * k / parts, along / parts, 0.0012f * box.Length(), FrameColor, visible);
                 }
         }
     }
@@ -174,7 +271,75 @@ public sealed class Renderer
         return (0.95f * Math.Min(width / (2 * side), height / (high - low)), (high + low) / 2);
     }
 
-    void DrawBand(Image image, Shape[] list, List<int> mine, int firstRow, int endRow, int width, int height, int margin, float scale, float reach)
+    /// <summary>Turns light into colours: bright things shine a little, and fine noise keeps the dark background free of visible steps.</summary>
+    void Develop(Image image, float glow)
+    {
+        const int Block = 6;
+        int w = image.Width, h = image.Height, bw = (w + Block - 1) / Block + 1, bh = (h + Block - 1) / Block + 1;
+        var shine = new Vector3[bw * bh];
+        if (glow > 0)
+        {
+            Parallel.For(0, bh, by =>
+            {
+                for (int y = by * Block; y < Math.Min(h, (by + 1) * Block); y++)
+                    for (int x = 0; x < w; x++) shine[by * bw + x / Block] += Vector3.Max(Vector3.Zero, light[y * w + x] - new Vector3(0.06f)) / (Block * Block);
+            });
+            shine = Blur(shine, bw, bh, 3);
+            var wide = Blur(shine, bw, bh, 9);
+            for (int i = 0; i < shine.Length; i++) shine[i] = (0.6f * shine[i] + 0.4f * wide[i]) * glow;
+        }
+        Parallel.For(0, h, y =>
+        {
+            float v = Math.Max(0, (y + 0.5f) / Block - 0.5f);
+            int o = y * w * 3, by = (int)v;
+            for (int x = 0; x < w; x++)
+            {
+                var c = light[y * w + x];
+                if (glow > 0)
+                {
+                    float u = Math.Max(0, (x + 0.5f) / Block - 0.5f);
+                    int at = by * bw + (int)u;
+                    c += Vector3.Lerp(Vector3.Lerp(shine[at], shine[at + 1], u - (int)u), Vector3.Lerp(shine[at + bw], shine[at + bw + 1], u - (int)u), v - by);
+                }
+                uint noise = (uint)(x * 374761393 + y * 668265263);
+                noise = (noise ^ noise >> 13) * 1274126177;
+                float dither = (noise >> 16) / 65536f;
+                image.Pixels[o++] = Level(c.X);
+                image.Pixels[o++] = Level(c.Y);
+                image.Pixels[o++] = Level(c.Z);
+
+                byte Level(float value) => (byte)Math.Min(255, FineGamma[(int)(Math.Clamp(value, 0, 1) * (FineGamma.Length - 1))] + dither);
+            }
+        });
+    }
+    static readonly float[] FineGamma = [.. Enumerable.Range(0, 65536).Select(i => 255 * MathF.Pow(i / 65535f, 1 / 2.2f))];
+
+    /// <summary>Three passes of a moving average in each direction, which is close to a Gaussian.</summary>
+    static Vector3[] Blur(Vector3[] from, int w, int h, int radius)
+    {
+        var a = (Vector3[])from.Clone();
+        var b = new Vector3[a.Length];
+        for (int pass = 0; pass < 3; pass++)
+        {
+            Parallel.For(0, h, y => Line(a, b, y * w, 1, w));
+            Parallel.For(0, w, x => Line(b, a, x, w, h));
+        }
+        return a;
+
+        void Line(Vector3[] source, Vector3[] result, int start, int stride, int length)
+        {
+            var sum = Vector3.Zero;
+            for (int i = 0; i < Math.Min(radius, length); i++) sum += source[start + i * stride];
+            for (int i = 0; i < length; i++)
+            {
+                if (i + radius < length) sum += source[start + (i + radius) * stride];
+                if (i - radius > 0) sum -= source[start + (i - radius - 1) * stride];
+                result[start + i * stride] = sum / (2 * radius + 1);
+            }
+        }
+    }
+
+    void DrawBand(Image image, Vector3[]? film, Shape[] list, List<int> mine, int firstRow, int endRow, int width, int height, int margin, float scale, float reach)
     {
         int top = Math.Max(0, firstRow - margin), rows = Math.Min(height, endRow + margin) - top;
         var buffer = buffers.Value!;
@@ -191,11 +356,20 @@ public sealed class Renderer
             if (list[i].IsStick) Stick(in list[i], i); else Ball(in list[i], i);
 
         var line = new Vector3[image.Width];
+        var mySpots = film is null ? [] : spots.Where(s => s.Y + s.R >= firstRow / Fine && s.Y - s.R <= endRow / Fine).ToArray();
         for (int row = firstRow; row < endRow; row++)
         {
             for (int x = 0; x < width; x++) line[x / Fine] += Shade(x, row);
             if (row % Fine != Fine - 1) continue;
             int o = row / Fine * image.Width * 3;
+            if (film is not null)
+            {
+                for (int x = 0; x < line.Length; x++) line[x] /= Fine * Fine;
+                AddSpots(row / Fine);
+                line.CopyTo(film, row / Fine * image.Width);
+                Array.Clear(line);
+                continue;
+            }
             foreach (ref var c in line.AsSpan())
             {
                 c /= Fine * Fine;
@@ -203,6 +377,26 @@ public sealed class Renderer
                 image.Pixels[o++] = Gamma[(int)(Math.Clamp(c.Y, 0, 1) * 4096)];
                 image.Pixels[o++] = Gamma[(int)(Math.Clamp(c.Z, 0, 1) * 4096)];
                 c = default;
+            }
+        }
+
+        void AddSpots(int y)
+        {
+            foreach (var spot in mySpots)
+            {
+                float dy = (y + 0.5f - spot.Y) / spot.R;
+                if (Math.Abs(dy) >= 1) continue;
+                float half = MathF.Sqrt(1 - dy * dy) * spot.R;
+                for (int x = Math.Max(0, (int)(spot.X - half)); x <= Math.Min(line.Length - 1, (int)(spot.X + half)); x++)
+                {
+                    float dx = (x + 0.5f - spot.X) / spot.R, square = dx * dx + dy * dy;
+                    if (square >= 1) continue;
+                    int p = (y * Fine - top) * width + x * Fine, free = 0; // how much of it nothing solid covers
+                    for (int k = 0; k < Fine * Fine; k++) if (depth[p + k / Fine * width + k % Fine] <= spot.Z) free++;
+                    if (spot.IsFlash) { line[x] += spot.Light * ((1 - square) * (1 - square) * (1 - square) * free / (Fine * Fine)); continue; }
+                    float edge = Math.Min(1, (1 - MathF.Sqrt(square)) * spot.R * 0.8f);
+                    line[x] += spot.Light * (edge * (0.4f + 0.6f * MathF.Sqrt(1 - square)) * free / (Fine * Fine));
+                }
             }
         }
 
@@ -256,6 +450,7 @@ public sealed class Renderer
             shine *= shine; shine *= shine; shine *= shine; shine *= shine; shine *= shine; // power 32
             float edge = 0.45f + 0.55f * Math.Min(1, c * 2);
             var color = list[shape[p]].Color * ((0.22f + 0.95f * direct) * open * edge) + new Vector3(0.10f * shine * open * list[shape[p]].Color.Length());
+            if (list[shape[p]].Opacity < 1) color = Vector3.Lerp(behind, color, list[shape[p]].Opacity);
             if (reach == 0) return color;
             float far = Math.Clamp((reach * 0.75f - z) / (reach * 1.7f), 0, 1);
             return Vector3.Lerp(color, behind, 0.85f * far);

@@ -228,16 +228,48 @@ public sealed unsafe partial class Engine : IDisposable
                 above += Rows(m);
             }
         }
+        void Shell(MoleculeSettings molecule, Vector3 centre)
+        {
+            float spacing = Recipe.Physics.BondLength;
+            var chain = molecule.Atoms(Recipe)[0];
+            // Both layers get the same area per chain, 1.2 square units, measured half-way along the chains.
+            float half = chain.Length * spacing / 2, radius = MathF.Sqrt(Math.Max(0, 1.2f * molecule.Size / (8 * MathF.PI) - half * half)), hollow = radius - 2 * half;
+            var contents = molecule.Contents.Select(m => m.Atoms(Recipe)[0]).ToArray();
+            if (radius - half < 1) throw new RecipeException($"a shell of {molecule.Size} chains is too small to be hollow");
+            if (2 * (radius + 2 * half) > Math.Min(boxSize[0], Math.Min(boxSize[1], boxSize[2]))) throw new RecipeException($"a shell of {molecule.Size} chains needs a box of at least {2 * (radius + 2 * half):0}");
+            int outside = (int)MathF.Round(molecule.Size * (radius + half) * (radius + half) / (2 * (radius * radius + half * half)));
+            Layer(outside, 1);
+            Layer(molecule.Size - outside, -1);
+            for (int k = 0; k < contents.Length; k++)
+            {
+                float height = 1.5f * (k - (contents.Length - 1) / 2f), length = (contents[k].Length - 1) * spacing;
+                if (height * height + length * length / 4 > hollow * hollow) throw new RecipeException($"{contents.Length} molecules do not fit into a shell of {molecule.Size} chains");
+                Chain(contents[k], centre + new Vector3(-length / 2, height, 0), Vector3.UnitX);
+            }
+
+            // Points on a spiral from pole to pole are spread evenly over a sphere.
+            void Layer(int count, int side)
+            {
+                for (int k = 0; k < count; k++)
+                {
+                    float z = 1 - (2 * k + 1f) / count, across = MathF.Sqrt(1 - z * z);
+                    var (sin, cos) = MathF.SinCos(k * MathF.PI * (3 - MathF.Sqrt(5)));
+                    var direction = new Vector3(cos * across, sin * across, z);
+                    Chain(chain, centre + direction * (radius + side * (chain.Length - 0.5f) * spacing), -side * direction * spacing);
+                }
+            }
+        }
         Vector3 Anywhere() => new(random.Next() * boxSize[0], random.Next() * boxSize[1], is3D ? random.Next() * boxSize[2] : 0);
 
-        int rings = Recipe.Molecules.Where(m => m.Ring is not null).Sum(m => m.Count), ringsPlaced = 0, perRow = (int)Math.Ceiling(Math.Sqrt(rings));
+        int rings = Recipe.Molecules.Where(m => m.Ring is not null || m.Shell is not null).Sum(m => m.Count), ringsPlaced = 0, perRow = (int)Math.Ceiling(Math.Sqrt(rings));
         foreach (var molecule in Recipe.Molecules.Where(m => m.Random is null))
         {
             var parts = molecule.Atoms(Recipe);
             for (int c = 0; c < molecule.Count; c++)
             {
-                if (molecule.Ring is null) { Chain(parts[0], Anywhere(), random.Direction(Dimensions)); continue; }
-                Ring(molecule, new Vector3(boxSize[0] * (ringsPlaced % perRow + 0.5f) / perRow, boxSize[1] * (ringsPlaced / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0));
+                if (molecule.Structure is not null) { Chain(parts[0], Anywhere(), random.Direction(Dimensions)); continue; }
+                var place = new Vector3(boxSize[0] * (ringsPlaced % perRow + 0.5f) / perRow, boxSize[1] * (ringsPlaced / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0);
+                if (molecule.Ring is not null) Ring(molecule, place); else Shell(molecule, place);
                 ringsPlaced++;
             }
         }

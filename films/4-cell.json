@@ -1,0 +1,84 @@
+{
+  "description": "Recipe 15 with a slower growth of the wall. Every cell gets its own colour when it separates.",
+  "title": "A cell that grows and divides",
+  "subtitle": "A closed wall, and a [#fcd34d]genome[/] that makes more wall",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/15-dividing-cells.json",
+      "set": [
+        "space.size=[80,45]",
+        "rules.12=B1 + M0 -> B1 + M12 @0.013"
+      ],
+      "seed": 1,
+      "steps": 260000,
+      "paint": "M=own,B=#fcd34d",
+      "seconds": 20,
+      "every": "0:0.02, 4:0.02, 6:3, 20:9",
+      "follow": "0",
+      "zoom": "0:2.1, 20:1.9",
+      "text": [
+        "6-11 The yellow strands copy themselves inside",
+        "12-18 They turn loose atoms into material for the wall"
+      ]
+    },
+    {
+      "recipe": "../recipes/15-dividing-cells.json",
+      "set": [
+        "space.size=[80,45]",
+        "rules.12=B1 + M0 -> B1 + M12 @0.013"
+      ],
+      "seed": 1,
+      "steps": 260000,
+      "paint": "M=own,B=#fcd34d",
+      "from": 3000,
+      "to": 80000,
+      "seconds": 18,
+      "follow": "0:0, 9:0, 16:box",
+      "zoom": "0:1.9, 9:1.3, 16:1",
+      "smooth": 0.3,
+      "glow": 0.4,
+      "text": [
+        "2-9 Now faster: the wall takes in atoms and grows"
+      ]
+    },
+    {
+      "recipe": "../recipes/15-dividing-cells.json",
+      "set": [
+        "space.size=[80,45]",
+        "rules.12=B1 + M0 -> B1 + M12 @0.013"
+      ],
+      "seed": 1,
+      "steps": 260000,
+      "paint": "M=own,B=#fcd34d",
+      "from": 104000,
+      "to": 114000,
+      "seconds": 14,
+      "smooth": 0.25,
+      "glow": 0.35,
+      "text": [
+        "@109500+6 Pinched off: the second cell gets its own colour"
+      ]
+    },
+    {
+      "recipe": "../recipes/15-dividing-cells.json",
+      "set": [
+        "space.size=[80,45]",
+        "rules.12=B1 + M0 -> B1 + M12 @0.013"
+      ],
+      "seed": 1,
+      "steps": 260000,
+      "paint": "M=own,B=#fcd34d",
+      "from": 120000,
+      "to": 255000,
+      "seconds": 22,
+      "smooth": 0.4,
+      "glow": 0.35,
+      "text": [
+        "2-9 Both go on growing and dividing",
+        "13-20 Each new cell has a genome of its own"
+      ]
+    }
+  ]
+}

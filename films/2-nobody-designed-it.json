@@ -1,0 +1,30 @@
+{
+  "description": "The rules of recipe 18 were found by a search. Loose atoms only: the first molecules appear by accident.",
+  "title": "Nobody designed this one",
+  "subtitle": "Four rules that a random search came up with, and a box of loose atoms",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/18-found-replicator.json",
+      "set": [
+        "space.size=[80,45]"
+      ],
+      "seed": 1,
+      "steps": 80000,
+      "from": 16610,
+      "seconds": 64,
+      "every": "0:0.02, 4:0.02, 6:2, 8:3..8, 32:3..10, 40:14, 52:40, 64:60",
+      "follow": "682",
+      "zoom": "0:4.2, 32:4.2, 48:1",
+      "glow": "0:0.5, 32:0.45, 48:0.2",
+      "text": [
+        "@16640+6 For 16,000 steps, almost nothing happened. Then one atom changed by chance",
+        "@16985+5 Its little chain catches atoms of its own kind, and splits",
+        "@17700+5 A family has begun",
+        "@22000+5 Another accident founds a [#fb7185]red[/] family",
+        "@30000+7 The families compete for space, and nobody told them how"
+      ]
+    }
+  ]
+}

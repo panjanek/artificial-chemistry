@@ -1,0 +1,36 @@
+{
+  "description": "Recipe 11 in three dimensions: a predator feeds and copies itself, then its daughter goes hunting.",
+  "title": "A predator in three dimensions",
+  "subtitle": "[#f43f5e]Red[/] strands hunt [#a3e635]green[/] ones",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/11-coexistence.json",
+      "set": [
+        "space.dim=3",
+        "space.size=[40,22.5,22.5]",
+        "molecules.0.count=40",
+        "molecules.1.count=8"
+      ],
+      "seed": 6,
+      "steps": 160000,
+      "from": 610,
+      "seconds": 48,
+      "every": "0:0.02, 4:0.02, 6:2, 8:3..8, 14:3..8, 16:3..30, 36:3..30, 48:30",
+      "follow": "0:124, 14:124, 17:594",
+      "zoom": "0:4, 34:3.6, 47:1.2",
+      "focus": "0:5, 34:5.5, 44:40",
+      "turn": "0:0, 48:160",
+      "glow": 0.35,
+      "faint": "0:0.08, 34:0.08, 47:0.13",
+      "text": [
+        "@665+5 It breaks a green strand and is fed",
+        "@900+4.5 It collects atoms for a copy of itself",
+        "@1150+5 The daughter is hungry and has to hunt, too",
+        "@3830+5 The daughter's first meal"
+      ],
+      "paint": "G=#f43f5e,B=#a3e635"
+    }
+  ]
+}

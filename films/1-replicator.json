@@ -1,0 +1,30 @@
+{
+  "description": "One strand of recipe 07 copies itself, first in slow motion, then faster and seen from further away.",
+  "title": "A molecule that copies itself",
+  "subtitle": "Atoms only follow simple rules about their nearest neighbours",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/07-replicator-proofreading.json",
+      "set": [
+        "space.size=[80,45]"
+      ],
+      "seed": 1,
+      "steps": 70000,
+      "seconds": 68,
+      "every": "0:0.02, 4:0.02, 6:2, 8:3..12, 31:3..12, 40:16, 52:50, 68:90",
+      "follow": "0",
+      "zoom": "0:4.4, 30:4.2, 48:1",
+      "glow": "0:0.5, 30:0.5, 48:0.3",
+      "text": [
+        "@25+5 A strand of four atoms. Each one catches a loose atom of its own kind",
+        "@480+4.5 The caught atoms join up into a second strand",
+        "@1062+5 The copy is complete, and the two let go of each other",
+        "@1330+5 Both start again at once",
+        "@5000+6 Copies make copies",
+        "@26000+7 No atom knows the plan. After 40,000 steps there are 97 strands"
+      ]
+    }
+  ]
+}

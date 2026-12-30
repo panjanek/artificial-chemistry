@@ -119,11 +119,18 @@ public sealed class Recipe
         void CheckMolecule(MoleculeSettings m)
         {
             Require(m.Count >= 0, "molecules.count must not be negative");
-            Require(new object?[] { m.Structure, m.Ring, m.Random }.Count(x => x is not null) == 1, "each molecule needs either 'structure', 'ring' or 'random'");
+            Require(new object?[] { m.Structure, m.Ring, m.Shell, m.Random }.Count(x => x is not null) == 1, "each molecule needs either 'structure', 'ring', 'shell' or 'random'");
             if (m.Random is { } length) Require(length >= 2, "molecules.random is the length of the chains and must be at least 2");
             if (m.Ring is not null) Require(m.Size >= 3, "a ring needs a size of at least 3");
-            else Require(m.Inside.Length == 0, "only a ring can have something 'inside'");
+            else if (m.Shell is not null)
+            {
+                Require(Space.Dim == 3, "a shell needs three dimensions; in two, use a ring");
+                Require(m.Size >= 100, "a shell needs a size of at least 100 molecules");
+                Require(m.Inside.All(i => i.Structure is not null), "only chains can be placed inside a shell");
+            }
+            else Require(m.Inside.Length == 0, "only a ring or a shell can have something 'inside'");
             Require(m.Inside.All(i => i.Random is null), "random chains cannot be placed inside a ring");
+            Require(m.Inside.All(i => i.Shell is null), "a shell cannot be placed inside something else");
             foreach (var inner in m.Inside) CheckMolecule(inner);
         }
         foreach (var m in Molecules) CheckMolecule(m);
@@ -194,13 +201,18 @@ public sealed class MoleculeSettings
     public string? Structure { get; set; }
     /// <summary>A closed ring made of 'size' copies of this atom, such as "M1".</summary>
     public string? Ring { get; set; }
+    /// <summary>
+    /// In 3D: a closed double layer made of 'size' chains such as "H0-T0-T0", with the first atom of each chain on the surface
+    /// and the last one in the middle of the wall.
+    /// </summary>
+    public string? Shell { get; set; }
     public int Size { get; set; }
     /// <summary>
     /// Length of chains made of randomly chosen free atoms in random states, every one of them different. They use up free
     /// atoms instead of adding new ones.
     /// </summary>
     public int? Random { get; set; }
-    /// <summary>Molecules placed inside the ring: chains such as "E8-A1-F1", or objects like this one, so that rings can lie in rings.</summary>
+    /// <summary>Molecules placed inside the ring or shell: chains such as "E8-A1-F1", or objects like this one, so that rings can lie in rings.</summary>
     [JsonConverter(typeof(InsideConverter))]
     public MoleculeSettings[] Inside { get; set; } = [];
     public int Count { get; set; } = 1;
@@ -208,7 +220,7 @@ public sealed class MoleculeSettings
     /// <summary>What lies inside, with every molecule repeated as often as its count says.</summary>
     internal IEnumerable<MoleculeSettings> Contents => Inside.SelectMany(m => Enumerable.Repeat(m, m.Count));
 
-    /// <summary>The atoms of the ring or chain, followed by those of everything inside. None for random chains, which bring no atoms of their own.</summary>
+    /// <summary>The atoms of the ring, chain, or every chain of the shell, followed by those of everything inside. None for random chains, which bring no atoms of their own.</summary>
     internal (int element, int state)[][] Atoms(Recipe recipe)
     {
         var names = recipe.Elements.Keys.ToList();
@@ -228,6 +240,11 @@ public sealed class MoleculeSettings
             var atom = Chain(Ring);
             if (atom.Length != 1) throw new RecipeException($"ring '{Ring}' must name a single atom such as M1");
             parts.Add(Enumerable.Repeat(atom[0], Size).ToArray());
+            foreach (var m in Contents) parts.AddRange(m.Atoms(recipe));
+        }
+        else if (Shell is not null)
+        {
+            parts.AddRange(Enumerable.Repeat(Chain(Shell), Size));
             foreach (var m in Contents) parts.AddRange(m.Atoms(recipe));
         }
         else parts.Add(Chain(Structure!));

@@ -290,6 +290,48 @@ public class CellTests
     }
 
     [Test]
+    public void AShellIsAClosedDoubleLayerThatKeepsStrandsInside()
+    {
+        var recipe = Recipe.Parse("""
+            { "space": { "dim": 3, "size": [28, 28, 28] }, "physics": { "stiffness": 10, "freeRepulsion": 0.1 },
+              "elements": { "H": { }, "T": { }, "A": { "count": 100 } }, "attraction": [ { "between": ["T", "T"], "strength": 0.91, "range": 1.6 } ],
+              "molecules": [ { "shell": "H0-T0-T0", "size": 1800, "inside": [ { "structure": "A1-A1-A1-A1", "count": 3 } ] } ] }
+            """);
+        using var e = new Engine(recipe, 1);
+        Assert.That(e.AtomCount, Is.EqualTo(3 * 1800 + 12 + 100));
+        for (int part = 0; part < 2; part++)
+        {
+            var middle = new Vector3(14, 14, 14);
+            Vector3 From(int i) { var d = e.Position(i) - middle; return new(d.X - 28 * MathF.Round(d.X / 28), d.Y - 28 * MathF.Round(d.Y / 28), d.Z - 28 * MathF.Round(d.Z / 28)); }
+            var wall = Enumerable.Range(0, e.AtomCount).Where(i => e.ElementOf(i) == 1).ToList();
+            for (int k = 0; k < 3; k++) middle += wall.Aggregate(Vector3.Zero, (sum, i) => sum + From(i)) / wall.Count;
+            float radius = wall.Average(i => From(i).Length());
+            var heads = Enumerable.Range(0, e.AtomCount).Where(i => e.ElementOf(i) == 0).Select(i => From(i).Length()).ToList();
+            Assert.That(heads.Count(r => r > radius), Is.InRange(1000, 1400), "heads on the outside");
+            Assert.That(heads.Count(r => r < radius), Is.InRange(400, 800), "and on the inside");
+            foreach (int i in Enumerable.Range(0, e.AtomCount).Where(i => e.ElementOf(i) == 2 && e.BondCount(i) > 0)) Assert.That(From(i).Length(), Is.LessThan(radius));
+            var directions = wall.Select(i => Vector3.Normalize(From(i))).ToArray();
+            for (int k = 0; k < 200; k++)
+            {
+                float z = 1 - (2 * k + 1f) / 200, r = MathF.Sqrt(1 - z * z);
+                var (sin, cos) = MathF.SinCos(k * 2.399963f);
+                Assert.That(radius * MathF.Acos(Math.Min(1, directions.Max(d => Vector3.Dot(d, new(cos * r, sin * r, z))))), Is.LessThan(1.5), "a hole in the wall");
+            }
+            e.Run(3000);
+        }
+    }
+
+    [TestCase("""{ "dim": 2, "size": [40, 40] }""", 1000, "\"A1-A1\"", "three dimensions")]
+    [TestCase("""{ "dim": 3, "size": [40, 40, 40] }""", 20, "\"A1-A1\"", "at least 100")]
+    [TestCase("""{ "dim": 3, "size": [15, 40, 40] }""", 1000, "\"A1-A1\"", "needs a box")]
+    [TestCase("""{ "dim": 3, "size": [40, 40, 40] }""", 1000, """{ "structure": "A1-A1", "count": 50 }""", "do not fit")]
+    [TestCase("""{ "dim": 3, "size": [40, 40, 40] }""", 1000, """{ "ring": "A1", "size": 5 }""", "only chains")]
+    public void ShellsThatCannotBeBuiltAreReported(string space, int size, string inside, string message) => Assert.That(Assert.Throws<RecipeException>(() =>
+    {
+        using var e = new Engine(Recipe.Parse($$"""{ "space": {{space}}, "elements": { "A": { }, "T": { } }, "molecules": [ { "shell": "A1-T1-T1", "size": {{size}}, "inside": [ {{inside}} ] } ] }"""), 1);
+    })!.Message, Does.Contain(message));
+
+    [Test]
     public void OnlyRingsHaveAnInside() => Assert.That(Assert.Throws<RecipeException>(() => Recipe.Parse("""
         { "elements": { "A": { } }, "molecules": [ { "ring": "A1", "size": 40, "inside": [ { "structure": "A1-A1", "inside": [ "A1-A1" ] } ] } ] }
         """))!.Message, Does.Contain("only a ring"));

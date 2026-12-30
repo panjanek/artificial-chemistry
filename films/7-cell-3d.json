@@ -1,0 +1,71 @@
+{
+  "description": "Lipids (recipe 04) put themselves together to a double layer. Then a bubble of such a wall, built at the start, with strands inside that copy themselves (recipe 20), until it bursts.",
+  "title": "Walls and bubbles",
+  "subtitle": "Molecules with a [#38bdf8]head[/] that likes the open and a [#fbbf24]tail[/] that likes other tails",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/04-lipids-3d.json",
+      "set": [
+        "space.size=[36,22,22]",
+        "molecules.0.count=1000"
+      ],
+      "seed": 1,
+      "steps": 300000,
+      "seconds": 30,
+      "every": "0:0.02, 4:0.02, 6:6, 12:60, 20:500, 30:900",
+      "zoom": 1.25,
+      "turn": "0:0, 30:130",
+      "smooth": 0.3,
+      "glow": 0.25,
+      "text": [
+        "6.5-12 A thousand of them, anywhere in the box",
+        "13-19 The tails hide from the open: lumps, then sheets",
+        "21-28 Each sheet is a double layer, like the skin of a living cell"
+      ]
+    },
+    {
+      "recipe": "../recipes/20-cell-3d.json",
+      "seed": 1,
+      "steps": 60000,
+      "from": 1000,
+      "seconds": 30,
+      "every": "0:4, 14:6, 22:20, 30:30",
+      "zoom": "0:1.35, 12:1.75, 30:1.7",
+      "turn": "0:-20, 30:60",
+      "cut": "0:0, 3:0, 9:1",
+      "open": "H,T",
+      "glow": 0.3,
+      "faint": 0.1,
+      "colors": "H=#3b82b8,T=#b08423,A=#c084fc",
+      "text": [
+        "1.5-6.5 A closed bubble of the same wall, built at the start",
+        "8-14 Inside, a few strands copy themselves",
+        "17-26 Single atoms can slip through the wall. The strands cannot"
+      ]
+    },
+    {
+      "recipe": "../recipes/20-cell-3d.json",
+      "seed": 1,
+      "steps": 60000,
+      "from": 46700,
+      "seconds": 34,
+      "every": "0:6, 8:8, 18:14, 34:22",
+      "zoom": "0:1.7, 8:1.5, 20:1.35, 34:1.05",
+      "turn": "0:-60, 34:-10",
+      "pitch": "0:12, 34:20",
+      "cut": "0:1, 4:1, 8:0",
+      "open": "H,T",
+      "glow": 0.3,
+      "faint": 0.1,
+      "colors": "H=#3b82b8,T=#b08423,A=#c084fc",
+      "text": [
+        "1.5-6.5 Much later: more than 160 strands crowd the bubble",
+        "@48500+5 The wall tears",
+        "@51000+7 The strands escape to the fresh food outside",
+        "@56500+7 The same bubble without strands inside stays whole"
+      ]
+    }
+  ]
+}

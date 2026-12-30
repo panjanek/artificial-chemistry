@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using ChemLab;
 
-/// <summary>The commands that turn a run into pictures or a video.</summary>
+/// <summary>The commands that turn a run into pictures.</summary>
 static class Pictures
 {
     static readonly string[] Common = ["from", "to", "every", "color", "follow", "zoom", "turn", "unused", "threads", "quiet"];
@@ -23,7 +23,7 @@ static class Pictures
         var shots = new Shots(o);
         var steps = shots.Steps((int)o.Whole("frames", 12));
         var sheet = new Sheet(steps.Count);
-        shots.Take(steps, defaultTurn: 0, steady: false, sheet.Add);
+        shots.Take(steps, sheet.Add);
         sheet.Compose().SavePng(shots.Folder.File("sheet.png"));
         Console.WriteLine($"{steps.Count} picture{(steps.Count == 1 ? "" : "s")} on {shots.Folder.File("sheet.png")}");
     }
@@ -35,24 +35,8 @@ static class Pictures
         var steps = shots.Steps(o.Text("frames") is null && o.Text("every") is not null ? int.MaxValue : (int)o.Whole("frames", 12));
         string target = shots.Folder.ClearFrames();
         Directory.CreateDirectory(target);
-        shots.Take(steps, defaultTurn: 0, steady: false, (scene, view) => shots.Draw(scene, view).SavePng(Path.Combine(target, $"step_{scene.Step:000000000000}.png")));
+        shots.Take(steps, (scene, view) => shots.Draw(scene, view).SavePng(Path.Combine(target, $"step_{scene.Step:000000000000}.png")));
         Console.WriteLine($"{steps.Count} picture{(steps.Count == 1 ? "" : "s")} saved in {target}");
-    }
-
-    public static void Video(Options o)
-    {
-        o.Allow([.. Common, "seconds", "fps", "quality", "out", "size", "no-label"]);
-        var shots = new Shots(o);
-        double fps = o.Number("fps", 30), seconds = o.Number("seconds", 30);
-        if (fps <= 0 || seconds <= 0) throw new RecipeException("--fps and --seconds must be above 0");
-        var steps = shots.Steps(Math.Max(2, (int)Math.Round(fps * seconds)));
-        string path = o.Text("out") ?? shots.Folder.File("video.mp4");
-        using (var video = new VideoWriter(path, shots.Width, shots.Height, fps, (int)o.Whole("quality", 22)))
-        {
-            shots.Take(steps, defaultTurn: 90, steady: true, (scene, view) => video.Add(shots.Draw(scene, view)));
-            video.Finish();
-        }
-        Console.WriteLine($"{path}: {steps.Count / fps:0.#} s, {shots.Width} x {shots.Height}, {new FileInfo(path).Length / 1e6:0.0} MB, one frame every {(steps.Count > 1 ? (steps[^1] - steps[0]) / (steps.Count - 1.0) : 0):0.#} steps");
     }
 
     /// <summary>What these commands have in common: which run, which part of it, and how to look at it.</summary>
@@ -118,10 +102,9 @@ static class Pictures
         }
 
         /// <summary>Simulates and draws at the same time: the simulation runs ahead by a few frames.</summary>
-        /// <param name="steady">Let the camera follow its target smoothly instead of exactly.</param>
-        public void Take(IReadOnlyList<long> steps, float defaultTurn, bool steady, Action<Scene, View> show)
+        public void Take(IReadOnlyList<long> steps, Action<Scene, View> show)
         {
-            float turn = (float)options.Number("turn", defaultTurn);
+            float turn = (float)options.Number("turn", 0);
             var view = new View { Width = Width, Height = Height, Zoom = (float)options.Number("zoom", 1), UnusedSize = (float)options.Number("unused", 0.6) };
             if (view.Zoom <= 0) throw new RecipeException("--zoom must be above 0");
             using var scenes = new BlockingCollection<Scene>(4);
@@ -137,14 +120,12 @@ static class Pictures
                 finally { scenes.CompleteAdding(); }
             });
             var clock = Stopwatch.StartNew();
-            Vector3? centre = null;
             int done = 0;
             try
             {
                 foreach (var scene in scenes.GetConsumingEnumerable())
                 {
-                    if (scene.Target is { } target) centre = steady && centre is { } c ? c + 0.15f * scene.Offset(c, target) : target; // follow smoothly
-                    show(scene, view with { Centre = centre, Yaw = view.Yaw + turn * done / Math.Max(1, steps.Count - 1) });
+                    show(scene, view with { Centre = scene.Target, Yaw = view.Yaw + turn * done / Math.Max(1, steps.Count - 1) });
                     done++;
                     if (options.Has("quiet") || clock.Elapsed.TotalSeconds < 5) continue;
                     clock.Restart();

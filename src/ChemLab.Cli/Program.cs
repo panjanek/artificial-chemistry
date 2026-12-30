@@ -14,6 +14,7 @@ const string Help = """
       chemlab sheet <run folder> [options]    redraw the overview: several moments on one picture
       chemlab render <run folder> [options]   save single pictures (PNG) in <run folder>/frames
       chemlab video <run folder> [options]    make a video (MP4); needs ffmpeg
+      chemlab film <film.json> [options]      make a video of several shots, described in a file
       chemlab check <recipe.json>             explain a recipe and report likely mistakes
       chemlab bench [options]                 measure the speed of this machine
 
@@ -65,7 +66,7 @@ const string Help = """
     Options for pictures: sheet, render and video
       --from <n>, --to <n> show only this part of the run (default: all of it)
       --frames <n>         sheet, render: number of pictures (default: 12)
-      --every <n>          steps between pictures; in a video, 40 shows smooth motion
+      --every <n>          steps between pictures; for videos, see below
       --color <what>       element (default), state, molecule or species
       --follow <what>      keep 'largest' or the molecule with atom <n> in the middle
       --zoom <x>           enlarge x times
@@ -73,10 +74,38 @@ const string Help = """
       --unused <x>         size of unbonded, unchanged atoms: 0 hides them (default: 0.6)
       --size <w>x<h>       render, video: in pixels (default: 1080 for the longer side)
       --no-label           render, video: leave out the step number
-      --seconds <s>        video: length (default: 30)
-      --fps <n>            video: pictures per second (default: 30)
-      --quality <n>        video: lower is better and larger (default: 22)
-      --out <file>         video: default <run folder>/video.mp4
+
+    Options for video. Those marked with * can change during the video: "0:4, 10:4, 20:1" stands for
+    4 until second 10, and then gradually less until it is 1 at second 20.
+      --seconds <s>        length (default: 30)
+      --every <n> *        steps between pictures: 2 to 5 shows how atoms connect, 40 how molecules move.
+                           "3..20" with --follow: 3 while the followed molecule changes, otherwise up to 20
+      --smooth <s>         movements are averaged over about twice this time, which removes the
+                           trembling; 0 shows it (default: 0.2)
+      --highlight <list>   show these molecules clearly and the rest faintly: names or patterns such as
+                           EABF,E*F, or 2+ for all with two atoms or more (default: 2+)
+      --faint <x> *        how visible the rest is (default: 0.13)
+      --focus <x> *        only things within this distance of the middle are clear; 0: all (default)
+      --follow <what> *    also a molecule such as EABF or E*F (the first one), 'box', or a point: 12/8
+      --zoom <x> *, --turn <degrees> *, --pitch <degrees> *
+      --cut <x> *          3D: cut away the front, 1 up to the middle (default: 0)
+      --open <elements>    the cut removes only these, e.g. H,T
+      --colors <list>      e.g. A=#38bdf8,B=#a3e635
+      --paint <list>       like --colors, for elements in highlighted molecules; M=own gives every
+                           molecule a colour of its own
+      --glow <x> *         light around highlighted molecules (default: 0.5)
+      --title <text>, --subtitle <text>
+      --text "2-7 <text>"  a caption from second 2 to 7, or "@1200+5 <text>": for 5 seconds from step 1200;
+                           can be repeated; [#a3e635]words[/] are coloured
+      --no-box             3D: no lines along the edges of the box
+      --fade <s>           from and to black (default: 0)
+      --fps <n>            pictures per second (default: 30)
+      --quality <n>        lower is better and larger (default: 20)
+      --out <file>         default: <run folder>/video.mp4
+
+    Options for film: --size, --fps, --quality, --out, --title, --subtitle, --fade, --threads, --quiet and
+      --shot <n>           only this shot, for trying things out
+      --crossfade <s>      between shots (default: 1)
     """;
 
 try
@@ -88,7 +117,8 @@ try
         case "resume": Resume(options); return 0;
         case "sheet": Pictures.Overview(options); return 0;
         case "render": Pictures.Render(options); return 0;
-        case "video": Pictures.Video(options); return 0;
+        case "video": Film.Video(options); return 0;
+        case "film": Film.FromFile(options); return 0;
         case "sweep": Explore.SweepRecipe(options); return 0;
         case "search": Explore.SearchRules(options); return 0;
         case "growth": Explore.Growth(options); return 0;
@@ -175,7 +205,7 @@ static void Print(RunFolder folder, Summary s)
 /// <summary>Command line: a command, at most one target, and --options.</summary>
 sealed class Options
 {
-    static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "controls", "no-growth", "random"];
+    static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "controls", "no-growth", "random"];
     readonly List<(string name, string value)> options = [];
     readonly string? target;
     public string Command { get; }

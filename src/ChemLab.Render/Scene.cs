@@ -34,6 +34,28 @@ public sealed class Scene
     /// <summary>For every bond and direction: the atom, and the vector to its partner.</summary>
     internal readonly (int atom, Vector3 toPartner)[] Bonds;
 
+    // Only for videos with smooth motion, see Motion:
+    /// <summary>1 for atoms that are shown clearly, 0 for the faint background, between them while that changes. Null for simple pictures.</summary>
+    internal readonly float[]? Solid;
+    /// <summary>Atoms that stay when the scene is cut open.</summary>
+    internal readonly bool[] Whole = [];
+    /// <summary>For each atom, the middle of its molecule.</summary>
+    internal readonly Vector3[] Middle = [];
+    /// <summary>For each entry of <see cref="Bonds"/>: 1 for a complete bond, less while it forms or breaks.</summary>
+    internal readonly float[] Growth = [];
+    internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
+
+    /// <summary>The middle of the molecule that contains the atom with this permanent number.</summary>
+    public Vector3 MiddleOf(int atom) => Middle[atom];
+
+    internal Scene(long step, bool is3D, Vector3 box, string caption, Vector3[] position, Vector3[] middle, float[] radius, Vector3[] color,
+        float[] solid, bool[] whole, (int, Vector3)[] bonds, float[] growth, (Vector3, float, Vector3)[] flashes)
+    {
+        (Step, Is3D, Box, Caption) = (step, is3D, box, caption);
+        (Position, Middle, Radius, Color, Solid, Whole, Bonds, Growth, Flashes) = (position, middle, radius, color, solid, whole, bonds, growth, flashes);
+        Unused = new bool[position.Length];
+    }
+
     /// <param name="follow">Permanent number (<see cref="Engine.Id"/>) of an atom to follow.</param>
     public Scene(Engine engine, ColorBy colorBy = ColorBy.Element, int? follow = null)
     {
@@ -95,7 +117,7 @@ public sealed class Scene
         return place.Values.Aggregate(Vector3.Zero, (a, b) => a + b) / place.Count;
     }
 
-    static string MakeCaption(Engine engine, MoleculeAnalysis analysis)
+    internal static string MakeCaption(Engine engine, MoleculeAnalysis analysis)
     {
         string text = string.Create(CultureInfo.InvariantCulture, $"step {engine.Step:#,0}");
         var top = analysis.MostCommon(1).FirstOrDefault();

@@ -34,6 +34,7 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 | `chemlab sheet <run folder>` | Redraw the overview, for example in other colours |
 | `chemlab render <run folder>` | Save single pictures (PNG) |
 | `chemlab video <run folder>` | Make a video (MP4) |
+| `chemlab film <film.json>` | Make a video of several shots, described in a file |
 | `chemlab check <recipe.json>` | Explain a recipe and report likely mistakes |
 | `chemlab bench` | Measure the speed of this machine |
 
@@ -130,6 +131,8 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 [Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus.
 
+In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds, so `cells.csv` does not count it.
+
 ## Exploring
 
 ### Sweep and controls
@@ -205,16 +208,49 @@ Something has to start the first molecule. `"molecules": [ { "random": 3, "count
 |---|---|
 | `--color element` | Colours from the recipe (`"elements": { "A": { "color": "#22aaee" } }`). Also `state`, `molecule` (each molecule its own colour) and `species` (same structure, same colour) |
 | `--from 20000 --to 50000` | Only this part of the run |
-| `--every 40` | Steps between pictures. In a video, 40 shows smooth motion; more is a time lapse in which small molecules jump |
+| `--every 40` | Steps between pictures |
 | `--follow largest`, `--zoom 2` | Keep a molecule in the middle and enlarge it. `--follow 17` follows the molecule that contains atom 17 |
-| `--turn 360` | 3D: turn the box while the video plays |
+| `--turn 360` | 3D: turn the box |
 | `--unused 0` | Hide free atoms that have not reacted yet |
 
-A close-up of one cell in smooth motion:
+### Videos
+
+Atoms tremble much faster than molecules move. A video therefore shows every atom at its average position over about 0.4 seconds of film (twice the value of `--smooth`), while bonds appear and disappear at their true time. Molecules are drawn clearly and free atoms faintly. These options matter most:
+
+| Option | Meaning |
+|---|---|
+| `--every 3` | Steps between pictures: 2 to 5 shows how atoms connect, 40 how molecules move, and much more is a time lapse |
+| `--every 3..20` | Slow while the followed molecule gains or loses a bond, faster in between |
+| `--highlight EABF,E*F` | Draw only these molecules clearly. The default, `2+`, is every molecule |
+| `--faint 0.05`, `--glow 0.5` | How visible everything else is, and how much the highlighted molecules glow |
+| `--follow EABF` | Follow the first molecule with this name |
+| `--cut 1`, `--open H,T` | 3D: cut away the front half, here only of atoms H and T, to look into a bubble |
+| `--text "2-7 A strand"` | A caption. `"@1200+5 The first copy"` starts it at step 1,200 |
+
+Most of them can change during the video: `--zoom "0:4, 10:4, 20:1"` stays at 4 until second 10 and has moved out to 1 by second 20. How a strand catches its first atoms:
 
 ```powershell
-src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/cell-s1 --from 20000 --every 40 --seconds 20 --follow 0 --zoom 2
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreading-s1 --seconds 20 --every "3..20" --follow EABF --zoom 4 --size 1920x1080
 ```
+
+`chemlab film` joins several such shots, with a title and cross-fades. The files in [films](films) make this series:
+
+| Film | Shows |
+|---|---|
+| [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until there are about a hundred |
+| [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and compete |
+| [3-predators](films/3-predators.json) | Strands that must break another strand before they can copy themselves |
+| [4-cell](films/4-cell.json) | A cell makes its own membrane, grows and divides |
+| [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions |
+| [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane; copying strands inside a bubble of it, until it bursts |
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --out videos/1-replicator.mp4
+```
+
+It runs the recipes first and keeps them in `runs/films`, so that a second attempt is quicker.
+
+### How it works
 
 Nothing has to be planned before a run. Because a run depends only on its recipe, these commands simply calculate it again, starting from the nearest snapshot, and draw any moment you ask for. They compare the result with the snapshots they reach and warn if it differs, for example after a change of the program. For long runs, set `snapshotEvery` so that a late moment does not require a repeat from the start.
 
