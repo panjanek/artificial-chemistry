@@ -34,6 +34,8 @@ public sealed record Rule(int Number, string Text, RuleAtom[] Atoms, Relation[] 
 {
     /// <summary>What stands after "//": a remark for people, also shown in videos.</summary>
     public string Note { get; init; } = "";
+    /// <summary>How near the first and the third atom must be to "touch"; 0 for the usual distance.</summary>
+    public float Reach { get; init; }
 
     /// <summary>True if the rule gives this element a bond that was not there before.</summary>
     public bool AddsBondTo(string element)
@@ -63,6 +65,8 @@ public record struct TripleEntry(ulong Threshold, int Source, int NewA, int NewB
     public byte Far { get; init; }
     /// <summary>The first and the third atom must touch: for a new bond between them, or because the rule says so.</summary>
     public bool AllTouch { get; init; }
+    /// <summary>The square of the distance that counts as touching for them; 0 for the usual one.</summary>
+    public float ReachSquared { get; init; }
 }
 
 /// <summary>
@@ -80,6 +84,7 @@ public record struct TripleEntry(ulong Threshold, int Source, int NewA, int NewB
 /// x5+y0 -> x7-y6 @0.001 where x y in A B C and x != y   conditions on the elements behind the small letters
 /// a:M1 + b:S1 + c:M1 -> a:M2-c:M2 + b:S1 where a !~ c   the opposite of '~': a and c are not connected through three bonds or fewer
 /// a:M2-b:M2 + c:S1 -> a:M3-b:M3 + c:S1 where a + c       a and c touch, too; otherwise only the middle atom has to touch both others
+/// a:Z1-b:Z1-c:Z1 -> a:Z1-c:Z1 + b:Z0 where a + c &lt; 1.9   a and c may be further apart than usual, so the new bond pulls them together
 /// A1-B1   -> A0 + B0 // falls apart     a remark after two slashes
 /// off                       no rule; keeps its place in the list, so that others keep their numbers
 /// </code>
@@ -115,7 +120,7 @@ public sealed class RuleSet
     static readonly Regex Operator = new(@"\s*([-+^~])\s*(?![^{}]*\})"); // not inside {1-5}
     static readonly Regex OneOf = new(@"^([a-z](?:[\s,]+[a-z])*)\s+in\s+([A-Z][a-z]*(?:[\s,]+[A-Z][a-z]*)*)$");
     static readonly Regex Unequal = new(@"^([a-z])\s*!=\s*([a-z]|[A-Z][a-z]*)$");
-    static readonly Regex Distance = new(@"^([a-z])\s*(!~|\+)\s*([a-z])$");
+    static readonly Regex Distance = new(@"^([a-z])\s*(!~|\+)\s*([a-z])(?:\s*<\s*(\d+(?:\.\d+)?))?$");
     const string NameThem = "as in 'a:M1-b:M1 + c:M0 -> a:M1-c:M1-b:M1'";
 
     public RuleSet(Recipe recipe)
@@ -206,6 +211,7 @@ public sealed class RuleSet
         for (int k = 0; k < after.Length; k++) if (after[k] == Relation.Bonded) bonds |= Pair(place[k], place[k + 1]);
         int far = 0;
         bool touch = (bonds & OuterPair) != 0;
+        float reach = 0;
         var conditions = new List<Condition>();
         foreach (string condition in where.Length == 1 ? [] : Regex.Split(where[1], @"\band\b").Select(c => c.Trim()))
         {
@@ -216,12 +222,17 @@ public sealed class RuleSet
             {
                 if (Math.Abs(i - j) != 2) throw new RecipeException($"'{condition}' is for the first and the third atom of a rule; the left side says it for the others");
                 touch = true;
+                if (!m.Groups[4].Success) continue;
+                if (before.Contains(Relation.Apart)) throw new RecipeException($"'{condition}' needs a middle atom that is bonded to both others and holds them near each other");
+                reach = float.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
+                if (reach is not (> 0 and <= 5)) throw new RecipeException($"the distance in '{condition}' must be above 0 and at most 5");
                 continue;
             }
+            if (m.Groups[4].Success) throw new RecipeException($"'{condition}': only '+' can have a distance, as in 'a + c < 1.9'");
             if (Math.Abs(i - j) == 1 && before[Math.Min(i, j)] != Relation.Apart) throw new RecipeException($"'{condition}' can never be true, because the left side connects them");
             far |= Pair(i, j);
         }
-        return new Rule(number, text, atoms, before, (byte)bonds, probability, conditions, (byte)far, touch);
+        return new Rule(number, text, atoms, before, (byte)bonds, probability, conditions, (byte)far, touch) { Reach = reach };
 
         static string Atoms(int count) => count switch { 1 => "one atom", 2 => "two atoms", _ => "three atoms" };
         static int Pair(int i, int j) => (i + j) switch { 1 => FirstPair, 3 => SecondPair, _ => OuterPair };
@@ -232,7 +243,7 @@ public sealed class RuleSet
         static string[] Words(string list) => list.Split([' ', ',', '\t'], StringSplitOptions.RemoveEmptyEntries);
         var condition = OneOf.Match(text) is { Success: true } m ? Words(m.Groups[1].Value).Select(letter => new Condition(letter, true, Words(m.Groups[2].Value))).ToList()
             : Unequal.Match(text) is { Success: true } u ? [new Condition(u.Groups[1].Value, false, [u.Groups[2].Value])]
-            : throw new RecipeException($"cannot read the condition '{text}'; expected 'x in A B', 'x != y', 'a !~ b' or 'a + c', joined by 'and'");
+            : throw new RecipeException($"cannot read the condition '{text}'; expected 'x in A B', 'x != y', 'a !~ b', 'a + c' or 'a + c < 1.9', joined by 'and'");
         foreach (string name in condition.SelectMany(c => c.OneOf.Append(c.Letter)))
             if (char.IsUpper(name[0]) ? !Elements.Contains(name) : atoms.All(a => a.Name != name))
                 throw new RecipeException(char.IsUpper(name[0]) ? $"unknown element '{name}'" : $"'{name}' has a condition but does not stand for an element in this rule");
@@ -318,8 +329,8 @@ public sealed class RuleSet
             {
                 var (first, second) = ((rule.Before[0] == Relation.Bonded, before[0]), (rule.Before[1] == Relation.Bonded, before[2]));
                 static byte Turned(int pairs) => (byte)(pairs & OuterPair | (pairs & FirstPair) << 1 | (pairs & SecondPair) >> 1);
-                AddTriple(before[1], first, second, new TripleEntry(threshold, source, after[0], after[1], after[2], rule.BondsAfter) { Far = rule.Far, AllTouch = rule.AllTouch });
-                if (first != second) AddTriple(before[1], second, first, new TripleEntry(threshold, source, after[2], after[1], after[0], Turned(rule.BondsAfter)) { Far = Turned(rule.Far), AllTouch = rule.AllTouch });
+                AddTriple(before[1], first, second, new TripleEntry(threshold, source, after[0], after[1], after[2], rule.BondsAfter) { Far = rule.Far, AllTouch = rule.AllTouch, ReachSquared = rule.Reach * rule.Reach });
+                if (first != second) AddTriple(before[1], second, first, new TripleEntry(threshold, source, after[2], after[1], after[0], Turned(rule.BondsAfter)) { Far = Turned(rule.Far), AllTouch = rule.AllTouch, ReachSquared = rule.Reach * rule.Reach });
             }
         }
 

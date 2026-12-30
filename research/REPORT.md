@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -785,3 +785,88 @@ What still does not work:
 - **More than half of the closed walls are empty.** The rule sees two walls close to each other, not what lies on both sides. Empty bubbles never grow.
 - **The first cell sprawls** before it divides, because it grows faster than it pinches.
 - Division is not tied to copying the genome, so in film 4 a daughter gets anything from no strand to half of them.
+
+## 20. A genome that does the work, a single predator, and a bubble that divides in 3D
+
+### Was the genome needed before?
+
+For growth yes, for division no. The cell of recipe 22 without its strands keeps exactly 50 wall atoms for 200,000 steps, also with 40 pressure particles inside: pressure alone does nothing, because the wall only takes in atoms that a genome has prepared. But the walls joined and separated by themselves, which is why more than half of the closed walls were empty.
+
+### Recipe 24: nothing happens without the genome
+
+![A cell divides: thread, neck, cut, and three cells](media/genome-cells.png)
+
+The genome `EBSF` prepares loose atoms by touching them:
+
+- **B** makes wall material and particles that cannot leave the cell (pressure), as before.
+- **S** makes yellow building blocks (Z). They form a thread that is rooted in the wall. When its free end touches the wall somewhere else, it holds on.
+- **The thread gets shorter.** One rule leaves out a block and bonds its two neighbours, which are up to 2.3 apart. The bond is stretched and pulls: this is a motor, and it draws the neck.
+- **The cut needs a genome on both sides.** The F of a strand marks pressure particles that touch it, and the joint waits for a marked particle on either side. The marks fade.
+- **Outside, a naked genome is destroyed** by particles that start only there (`"outside": true`). Without this, strands that slipped out multiplied there.
+
+Each part of the genome has its own job (200,000 steps, 2 seeds each):
+
+| Genome | Atoms in the wall: start, end | Divisions |
+|---|---|---|
+| None | 50, 50 | 0 |
+| Without B (`ESF`) | 50, 50 | 0 |
+| Without S (`EBF`) | 50, 529–632 | 0 |
+| **Complete (`EBSF`)** | 50, see below | 0 to 2 |
+
+In 7 runs of 450,000 steps there were 6 divisions: five of the seven first cells divided, one of them twice. The first cut came at a wall of 81 to 109 atoms, and not at 123 to 262 as in recipe 22. At the end there were 11 cells with genome and 2 empty ones.
+
+| Seed | Step of the cut | Atoms in the two walls |
+|---|---|---|
+| 1 | 124,000 | 60 and 24 |
+| 2 (film 4) | 45,000; 139,000 | 58 and 33; 50 and 36 |
+| 3 | 90,000 | 76 and 33 |
+| 5 | 113,000 | 90 and 15 |
+| 7 | 178,000 | 67 and 14 |
+| 4, 6 | none | |
+
+What it does not do well:
+
+- **It is slower than recipe 22**, with 0 to 2 divisions instead of 3 to 6 in about the same time. Seed 2 is the best of the seven, and film 4 shows it for this reason.
+- **Some daughters are tiny.** Those with 14 and 15 wall atoms are the two that were empty at the end: each had a single strand and lost it. The place of the neck is chance.
+- **Only small cells are round** (roundness 1.1 up to 60 wall atoms). The large ones are at 0.4 to 0.7, as in recipe 22.
+- **Strands can get stuck in a wall**, half inside and half outside.
+- **Growth slows down.** After the first cut of film 4, the larger cell grows from 58 to 86 wall atoms in 85,000 steps. After the second one it needs 300,000 steps for 10 atoms, and the smallest cell hardly grows at all. Many strands are stuck half copied. Probably food runs short; I did not test this.
+- **The parts were designed.** I wrote the motor and the two-sided cut. Where a thread takes root, where the neck forms and who gets how many strands is left to chance.
+
+`cells.csv` no longer counts threads that hang on a wall as a part of it.
+
+### One prey, one predator
+
+Prey copies itself from loose atoms alone, so a single one is enough. Recipe 23 starts with one prey and one predator. A predator that waits too long starves (`G1 -> G10`), and the first prey may be far away. In 14 runs of 200,000 steps each, prey always survived; the predators depended on their patience:
+
+| Chance to starve per step | Predators alive at the end |
+|---|---|
+| 0.0005 (recipe 21) | 3 of 14 |
+| 0.0002 | 5 of 14 |
+| **0.0001 (recipe 23)** | 7 of 14 |
+
+Film 3 shows seed 9. Prey rises to 209 at step 46,000; then the predators multiply, and from step 100,000 on there are about 120 to 150 of them and 20 to 45 prey.
+
+### Bonds that break
+
+A bond that breaks now glows red, snaps, and its two sides jump apart for a moment (`--snap`). This is drawn only. A real push was tested in a copy of the program: it gives both atoms a speed away from each other whenever a bond breaks.
+
+| Push (speed) | Strands of recipe 07 after 30,000 steps, 3 seeds | Prey / predators of recipe 21 after 120,000 steps, 3 seeds |
+|---|---|---|
+| 0 | 14, 3, 0 | 124/100, 86/131, 115/112 |
+| 3 | 34, 35, 9 | 123/87, 129/86, 137/85 |
+| 10 | 69, 34, 62 | 88/120, 79/128, 68/148 |
+
+It breaks nothing here, but it changes the results: finished copies separate faster, and a strong push favours predators. All recipes would have to be tuned again, and cells were not tested. So it stays a drawing.
+
+### Can a cell divide in 3D?
+
+![A bubble of 2,860 lipids is cut in two by a ring that contracts](media/bubble-divides-3d.png)
+
+Its wall can. This was tested with a bubble and a ring of atoms (red) around its outside, which gets shorter by the same motor rule as the threads above. It is an experiment outside of the recipes, and nothing in it makes lipids or the ring:
+
+- The ring cut the bubble into two parts in 7 of 8 runs, but with 2,400 lipids the walls tore: two small balls need more lipids in their outer layer than one large ball.
+- With 20 to 30% spare lipids in the outer layer, two runs ended with two closed bubbles, for example of 1,501 and 1,359 lipids. With 40% the wall failed.
+- A ring on the inside failed in 3 of 3 runs. Two kinds of lipids that avoid each other only tore the bubble.
+
+For a cell like in film 4, two things are missing: a genome that makes lipids, and one that builds the ring. Both have a working model in 2D. The lipids must arrive mostly in the outer layer.

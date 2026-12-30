@@ -179,6 +179,40 @@ public class FilmTests
     }
 
     [Test]
+    public void ABreakingBondTurnsRedAndItsSidesJumpApart()
+    {
+        var recipe = Make("""
+            "A": { "count": 40 }, "B": { "count": 0 }
+            """, molecules: """{ "structure": "B1-B1-B1", "count": 30 }""", rules: "\"B1-B1 -> B1+B0 @0.005\"", size: 30);
+        var look = new Look { Smoothness = 6, Snap = 1.4 };
+        var (scenes, truth) = Film(recipe, Every(4, 300), look);
+        var plain = Film(recipe, Every(4, 300), look with { Snap = 0 }).scenes;
+        int seen = 0, apart = 0;
+        foreach (var bond in truth[0].bonds.Except(truth[^1].bonds))
+        {
+            int broken = truth.FindIndex(t => !t.bonds.Contains(bond));
+            if (broken is < 30 or > 200) continue;
+            // Others that broke at nearly the same time move the same atoms.
+            if (truth[0].bonds.Count(b => b != bond && (b.Item1 == bond.Item1 || b.Item2 == bond.Item1 || b.Item1 == bond.Item2 || b.Item2 == bond.Item2) && truth.FindIndex(t => !t.bonds.Contains(b)) is var other && Math.Abs(other - broken) < 100) > 0) continue;
+            seen++;
+            Vector3 Gap(List<Scene> film, int k) => film[k].Offset(film[k].Position[bond.Item1], film[k].Position[bond.Item2]);
+            float Heat(int k) => scenes[k].Bonds.Select((b, i) => (b, i)).Where(x => x.b.atom == bond.Item1 && (Vector3.Normalize(Gap(scenes, k)) - Vector3.Normalize(x.b.toPartner)).Length() < 0.05f).Select(x => scenes[k].Growth[x.i].heat).DefaultIfEmpty(0).Min();
+            Assert.That(Heat(broken - 25), Is.Zero, "nothing to see yet");
+            Assert.That(Heat(broken - 2), Is.LessThan(-0.8), "it is red just before it breaks");
+            if (Gap(scenes, broken + 5).Length() > Gap(plain, broken + 5).Length() + 0.8) apart++;
+            Assert.That(scenes[broken + 5].Rings.Any(r => r.color == Renderer.BreakingColor));
+            int freed = truth[broken].bonds.Any(b => b.Item1 == bond.Item1 || b.Item2 == bond.Item1) ? bond.Item2 : bond.Item1;
+            Assert.That(scenes[broken + 15].Solid![freed], Is.GreaterThan(0.95), "a freed atom stays bright for a moment");
+            Assert.That(plain[broken + 15].Solid![freed], Is.LessThan(0.1));
+            Assert.That(scenes[broken + 60].Solid![freed], Is.LessThan(0.1));
+            Assert.That((Gap(scenes, broken + 95) - Gap(plain, broken + 95)).Length(), Is.LessThan(0.2), "in the end, it is where it would be anyway");
+        }
+        Assert.That(seen, Is.GreaterThan(3));
+        Assert.That(apart, Is.GreaterThan(0.6 * seen), "most jump apart; the others have no room for it");
+        Assert.That(plain.All(s => s.Rings.Length == 0));
+    }
+
+    [Test]
     public void ALineGoesAroundEachMoleculeOfAKind([Values(2, 3)] int dim)
     {
         var recipe = Make("""

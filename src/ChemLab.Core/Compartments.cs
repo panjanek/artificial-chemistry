@@ -3,7 +3,7 @@ using System.Numerics;
 namespace ChemLab;
 
 /// <summary>A region closed off by a loop of bonds.</summary>
-/// <param name="Wall">The atoms around it (current indices), each once.</param>
+/// <param name="Wall">The atoms around it (current indices), each once. A chain that only hangs on the wall is not a part of it.</param>
 /// <param name="Outline">Their places in order. They may lie outside the box, so that the outline is in one piece.</param>
 /// <param name="Atom">The number (id) of an atom in its wall that stands for this compartment and no other one.</param>
 public sealed record Compartment(int[] Wall, Vector2[] Outline, double Area, int Atom)
@@ -66,8 +66,9 @@ public static class Compartments
                 }
                 // The way around the outside of a molecule has a negative area, and one that crosses the whole box does not close.
                 if (twiceArea <= 0 || Vector2.Distance(at, outline[0]) > 0.1f) continue;
-                int[] wall = [.. path.Distinct()];
-                if (wall.Length >= SmallestPart) loops.Add((wall, [.. outline], twiceArea / 2));
+                var loop = WithoutDeadEnds(path);
+                int[] wall = [.. loop.Select(k => path[k]).Distinct()];
+                if (wall.Length >= SmallestPart) loops.Add((wall, [.. loop.Select(k => outline[k])], twiceArea / 2));
             }
         var count = loops.Where(l => l.wall.Length >= SmallestWall).Select(l => analysis.MoleculeOf[l.wall[0]]).ToHashSet();
         var taken = new HashSet<int>();
@@ -94,6 +95,22 @@ public static class Compartments
             found[c].Contents[name] = found[c].Contents.GetValueOrDefault(name) + 1;
         }
         return found;
+    }
+
+    /// <summary>The places in a closed path that remain if it does not walk along chains to their end and back.</summary>
+    static List<int> WithoutDeadEnds(List<int> path)
+    {
+        var kept = new List<int>();
+        for (int k = 0; k < path.Count; k++)
+            if (kept.Count > 1 && path[kept[^2]] == path[k]) kept.RemoveAt(kept.Count - 1);
+            else kept.Add(k);
+        // The path may also have started on such a chain.
+        int first = 0, last = kept.Count - 1;
+        while (last - first > 1)
+            if (path[kept[last - 1]] == path[kept[first]]) last -= 2;
+            else if (path[kept[last]] == path[kept[first + 1]]) (first, last) = (first + 1, last - 1);
+            else break;
+        return kept[first..(last + 1)];
     }
 
     static Vector2 Flat(Vector3 v) => new(v.X, v.Y);

@@ -99,6 +99,7 @@ public sealed class Recipe
         Require(p.Friction is > 0 and < 1000, "physics.friction must be above 0 and below 1000");
         Require(p.Repulsion >= 0 && p.BondStrength >= 0 && p.Stiffness >= 0 && p.FreeRepulsion >= 0, "physics strengths must not be negative");
         Require(p.BondLength is > 0 and <= 5, "physics.bondLength must be above 0 and at most 5");
+        Require(p.Tension is >= 0.5f and <= 1.5f, "physics.tension must be between 0.5 and 1.5");
         Require(p.Skin is null or (>= 0.1f and <= 3), "physics.skin must be between 0.1 and 3");
         float stiffest = Math.Max(p.Repulsion, Math.Max(p.BondStrength, p.Stiffness));
         Require(p.Dt * MathF.Sqrt(2 * stiffest) < 1.2f, $"physics.dt = {p.Dt} is too large for a strength of {stiffest}; use at most {1.1f / MathF.Sqrt(2 * stiffest):0.####}");
@@ -129,6 +130,8 @@ public sealed class Recipe
                 Require(m.Inside.All(i => i.Structure is not null), "only chains can be placed inside a shell");
             }
             else Require(m.Inside.Length == 0, "only a ring or a shell can have something 'inside'");
+            Require(!m.Outside || m.Structure is not null, "only a 'structure' can be placed 'outside'");
+            Require(m.Inside.All(i => !i.Outside), "a molecule cannot be 'inside' and 'outside'");
             Require(m.Inside.All(i => i.Random is null), "random chains cannot be placed inside a ring");
             Require(m.Inside.All(i => i.Shell is null), "a shell cannot be placed inside something else");
             foreach (var inner in m.Inside) CheckMolecule(inner);
@@ -169,6 +172,11 @@ public sealed class PhysicsSettings
     public float BondLength { get; set; } = 1;
     /// <summary>How strongly an atom with exactly two bonds keeps them in a straight line.</summary>
     public float Stiffness { get; set; }
+    /// <summary>
+    /// The distance to which stiffness pushes the neighbours of an atom apart, as a share of what they can reach. At 1 the push fades
+    /// near a straight line, so chains still bend easily. A little above 1 it remains, and keeps long chains straight and rings round.
+    /// </summary>
+    public float Tension { get; set; } = 1;
     /// <summary>Factor on the repulsion of unbonded atoms in state 0. Below 1 they can slip through chains and membranes.</summary>
     public float FreeRepulsion { get; set; } = 1;
     /// <summary>Extra reach of the neighbour lists. Affects speed only; chosen automatically when absent.</summary>
@@ -217,6 +225,8 @@ public sealed class MoleculeSettings
     [JsonConverter(typeof(InsideConverter))]
     public MoleculeSettings[] Inside { get; set; } = [];
     public int Count { get; set; } = 1;
+    /// <summary>Chains only: they start anywhere but in the rings and shells.</summary>
+    public bool Outside { get; set; }
 
     /// <summary>What lies inside, with every molecule repeated as often as its count says.</summary>
     internal IEnumerable<MoleculeSettings> Contents => Inside.SelectMany(m => Enumerable.Repeat(m, m.Count));

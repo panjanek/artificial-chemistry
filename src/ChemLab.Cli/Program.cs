@@ -98,6 +98,8 @@ const string Help = """
                            M=own as for --paint. Atoms keep their own colours
       --stretch <x>        draw a bond that catches a free atom longer by up to x at first, and let it pull
                            the atom in, so that it can be seen. The simulation stays the same (default: 0)
+      --snap <x>           draw a bond that breaks in red, and let its two sides jump up to x apart for a
+                           moment. The simulation stays the same (default: 0)
       --fill <list>        2D: fill closed cells whose wall contains the element, as for --outline. With M=own,
                            every cell gets a colour of its own, and those without molecules inside are grey
       --reactions <when>   a box with the latest reactions of the followed molecule, from second 0-36, or all

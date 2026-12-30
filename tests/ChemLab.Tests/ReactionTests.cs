@@ -177,6 +177,26 @@ public class ReactionTests
         Assert.That(e.ReactionCount, Is.EqualTo(fires ? 1 : 0));
     }
 
+    /// <summary>A stretched chain loses its middle atom only if the rule allows for the distance between the outer ones.</summary>
+    [TestCase("", false)]
+    [TestCase(" where a + c < 1.5", false)]
+    [TestCase(" where a + c < 2.3", true)]
+    [TestCase(" where c + a < 2.3", true)]
+    public void ARuleCanPullTheOuterAtomsTogether(string condition, bool fires)
+    {
+        var chain = new Specimen("", "", [0, 0, 0], [1, 1, 1], [new(0, 0, 0), new(1, 0, 0), new(2, 0, 0)], [(0, 1), (1, 2)]);
+        using var e = new Engine(Parse($$"""
+            { "elements": { "A": { } }, "space": { "size": [30, 30] }, "rules": [ "a:A1-b:A1-c:A1 -> a:A2-c:A2 + b:A0{{condition}}" ] }
+            """), 1, [chain]);
+        e.Run(5);
+        Assert.That(e.ReactionCount, Is.EqualTo(fires ? 1 : 0));
+        if (!fires) return;
+        e.Run(500);
+        int i = Enumerable.Range(0, 3).First(k => e.StateOf(k) == 2);
+        Assert.That(e.BondCount(i), Is.EqualTo(1));
+        Assert.That(e.Offset(i, e.Bond(i, 0)).Length(), Is.InRange(0.7, 1.3));
+    }
+
     [Test]
     public void ReactionsConserveAtomsAndRespectBondLimits([Values(2, 3)] int dim)
     {

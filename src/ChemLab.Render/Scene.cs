@@ -41,15 +41,15 @@ public sealed class Scene
     internal readonly bool[] Whole = [];
     /// <summary>For each atom, the middle of its molecule.</summary>
     internal readonly Vector3[] Middle = [];
-    /// <summary>For each entry of <see cref="Bonds"/>: how much of its length there is (less than 1 while it forms or breaks), its thickness, and how much it glows because it is new.</summary>
+    /// <summary>For each entry of <see cref="Bonds"/>: how much of its length there is (less than 1 while it forms or breaks), its thickness, and how much it glows: above 0 because it is new, below 0 because it breaks.</summary>
     internal readonly (float length, float thickness, float heat)[] Growth = [];
     internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
     /// <summary>For each atom, the colour of the line around its molecule; black for none.</summary>
     internal Vector3[] Outline { get; init; } = [];
     /// <summary>The insides of closed cells, the largest first.</summary>
     internal (Vector3[] line, Vector3 color)[] Areas { get; init; } = [];
-    /// <summary>Spreading rings around new bonds.</summary>
-    internal (int atom, Vector3 at, float size, float strength)[] Rings { get; init; } = [];
+    /// <summary>Spreading rings around bonds that form or break.</summary>
+    internal (int atom, Vector3 at, float size, float strength, Vector3 color)[] Rings { get; init; } = [];
 
     /// <summary>The middle of the molecule that contains the atom with this permanent number.</summary>
     public Vector3 MiddleOf(int atom) => Middle[atom];

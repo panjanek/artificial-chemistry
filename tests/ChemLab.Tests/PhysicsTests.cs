@@ -10,7 +10,7 @@ public class PhysicsTests
         {
           "seed": {{seed}},
           "space": { "dim": {{dim}}, "size": [{{(dim == 2 ? "22, 17" : "9, 11, 8")}}] },
-          "physics": { "stiffness": 10, "freeRepulsion": {{(soft ? 0.1 : 1)}} },
+          "physics": { "stiffness": 10, "tension": {{(soft ? 1.05 : 1)}}, "freeRepulsion": {{(soft ? 0.1 : 1)}} },
           "elements": { "A": { "count": 40 }, "B": { "count": 37 }, "C": { "count": 50, "state": 1 } },
           "attraction": [ {{(attract ? """{ "between": ["A", "B"], "strength": 1.5, "range": 1.2 }, { "between": ["B", "B"], "strength": 0.7, "range": 0.4 }, { "between": ["A", "C"], "strength": -0.9, "range": 0.8 }""" : "")}} ],
           "molecules": [ { "structure": "A1-B1-C1-A1-A1", "count": 8 }, { "ring": "B2", "size": 6, "count": 2 } ],
@@ -46,7 +46,7 @@ public class PhysicsTests
             }
             for (int k = 0; k < e.BondCount(i); k++)
                 if (e.Bond(i, k) < i) Push(i, e.Bond(i, k), r => p.BondStrength * (p.BondLength - r));
-            if (e.BondCount(i) == 2) Push(e.Bond(i, 0), e.Bond(i, 1), r => p.Stiffness * (2 * p.BondLength - r));
+            if (e.BondCount(i) == 2) Push(e.Bond(i, 0), e.Bond(i, 1), r => p.Stiffness * (2 * p.BondLength * p.Tension - r));
         }
         return force.Select(f => new Vector3((float)f.x, (float)f.y, (float)f.z)).ToArray();
     }
@@ -63,6 +63,30 @@ public class PhysicsTests
             for (int i = 0; i < e.AtomCount; i++) Assert.That((actual[i] - expected[i]).Length(), Is.LessThan(0.02), $"atom {i}: {actual[i]} instead of {expected[i]}");
         }
         Assert.That(e.RebuildCount, Is.GreaterThan(5), "the neighbour lists should have been renewed during the test");
+    }
+
+    [Test]
+    public void TensionKeepsChainsStraight()
+    {
+        double Straightness(double tension)
+        {
+            using var e = new Engine(Recipe.Parse($$"""
+                { "space": { "size": [60, 60] }, "physics": { "stiffness": 100, "tension": {{tension.ToString(System.Globalization.CultureInfo.InvariantCulture)}} },
+                  "elements": { "A": { } }, "molecules": [ { "structure": "A1-A1-A1-A1-A1-A1-A1-A1-A1-A1", "count": 20 } ] }
+                """));
+            e.Run(2000);
+            double sum = 0;
+            int count = 0;
+            for (int round = 0; round < 20; round++, e.Run(100))
+                for (int i = 0; i < e.AtomCount; i++)
+                {
+                    if (e.BondCount(i) != 2) continue;
+                    sum -= Vector3.Dot(Vector3.Normalize(e.Offset(i, e.Bond(i, 0))), Vector3.Normalize(e.Offset(i, e.Bond(i, 1))));
+                    count++;
+                }
+            return sum / count;
+        }
+        Assert.That(1 - Straightness(1.1), Is.LessThan(0.7 * (1 - Straightness(1))), "it bends clearly less");
     }
 
     [Test]

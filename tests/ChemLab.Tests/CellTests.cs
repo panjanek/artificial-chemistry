@@ -90,6 +90,22 @@ public class CellTests
     [Test]
     public void SmallLoopsAreNoCells() => Assert.That(new Drawing().Ring(Compartments.SmallestWall - 1).Look().compartments, Is.Empty);
 
+    /// <summary>The chain gets the first numbers, or the last ones, because the way around the wall starts at the first atom.</summary>
+    [Test]
+    public void AChainThatHangsOnTheWallIsNoPartOfIt([Values] bool first, [Values(1, 5)] int length)
+    {
+        var drawing = new Drawing();
+        float X(int k) => 0.5f / MathF.Sin(MathF.PI / 24) - 1 - k; // from the wall inwards
+        if (first) for (int k = 0; k < length; k++) drawing.Atom(1, 1, X(k), 0);
+        drawing.Ring(24);
+        if (!first) for (int k = 0; k < length; k++) drawing.Atom(1, 1, X(k), 0);
+        int chain = first ? 0 : 24, ring = first ? length : 0;
+        for (int k = 1; k < length; k++) drawing.Bond(chain + k - 1, chain + k);
+        var cell = drawing.Bond(chain, ring).Look().compartments.Single();
+        Assert.That((cell.Wall.Length, cell.Outline.Length), Is.EqualTo((24, 24)));
+        Assert.That(cell.Area, Is.EqualTo(AreaOf(24)).Within(0.01));
+    }
+
     [Test]
     public void APinchedRingIsOneCellWithTwoCompartments()
     {
@@ -258,6 +274,27 @@ public class CellTests
         Assert.That(cells.Cells.Select(c => c.Contents), Is.All.Contains("EBSF"));
     }
 
+    [TestCase("E8-B1-S1-F1", true, true)]
+    [TestCase("E8-B1-F1", true, false)]
+    [TestCase("E8-S1-F1", false, true)]
+    [TestCase(null, false, false)]
+    public void EachPartOfTheGenomeHasItsJob(string? genome, bool grows, bool makesThreads)
+    {
+        var recipe = Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "24-genome-cells.json"), [genome is null ? "molecules.0.inside=[]" : $"molecules.0.inside.0.structure={genome}"]);
+        using var e = new Engine(recipe, 1);
+        int wall = recipe.Elements.Keys.ToList().IndexOf("M"), block = recipe.Elements.Keys.ToList().IndexOf("Z");
+        int Bonded(int element) => Enumerable.Range(0, e.AtomCount).Count(i => e.ElementOf(i) == element && e.BondCount(i) > 0);
+        Assert.That(Bonded(wall), Is.EqualTo(50));
+        int threads = 0;
+        while (e.Step < 24000)
+        {
+            e.Run(2000);
+            threads = Math.Max(threads, Bonded(block));
+        }
+        Assert.That(Bonded(wall), grows ? Is.GreaterThan(55) : Is.EqualTo(50));
+        Assert.That(threads, makesThreads ? Is.GreaterThan(5) : Is.Zero);
+    }
+
     [Test]
     public void TheNucleusStaysInItsCell()
     {
@@ -287,6 +324,27 @@ public class CellTests
         var outer = cells.Cells.Where(c => c.In == 0).ToList();
         Assert.That(outer.Select(c => (c.Wall, c.Molecules)), Is.EqualTo(new[] { (80, 1), (80, 1) }));
         foreach (var o in outer) Assert.That(cells.Cells.Where(c => c.In == o.Id).Select(c => (c.Wall, c.Contents)), Is.EqualTo(new[] { (20, "AA x3"), (20, "AA x3") }));
+    }
+
+    [TestCase(2)]
+    [TestCase(3)]
+    public void MoleculesCanStartOutsideOnly(int dim)
+    {
+        string Text(bool outside) => $$"""
+            { "space": { "dim": {{dim}}, "size": [{{(dim == 2 ? "40, 30" : "34, 34, 34")}}] }, "elements": { "M": { }, "T": { }, "W": { } },
+              "molecules": [ {{(dim == 2 ? """{ "ring": "M1", "size": 40, "count": 2 }""" : """{ "shell": "M0-T0-T0", "size": 1500 }""")}},
+                             { "structure": "W1-W1", "count": 300, "outside": {{(outside ? "true" : "false")}} } ] }
+            """;
+        int Inside(bool outside)
+        {
+            using var e = new Engine(Recipe.Parse(Text(outside)), 1);
+            var all = Enumerable.Range(0, e.AtomCount).OrderBy(e.Id).GroupBy(e.ElementOf).ToDictionary(g => g.Key, g => g.Select(e.Position).ToArray());
+            var wall = all[0].Chunk(dim == 2 ? 40 : all[0].Length).Select(ring => (centre: ring.Aggregate((p, q) => p + q) / ring.Length, ring)).Select(r => (r.centre, radius: r.ring.Max(p => (p - r.centre).Length())));
+            return wall.Sum(r => all[2].Count(p => (p - r.centre).Length() < r.radius));
+        }
+        Assert.That(Inside(true), Is.Zero);
+        Assert.That(Inside(false), Is.GreaterThan(20));
+        Assert.That(() => Recipe.Parse("""{ "elements": { "A": { } }, "molecules": [ { "ring": "A1", "size": 20, "outside": true } ] }"""), Throws.TypeOf<RecipeException>());
     }
 
     [Test]

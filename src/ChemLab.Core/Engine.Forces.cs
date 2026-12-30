@@ -168,7 +168,7 @@ public sealed unsafe partial class Engine
 
     void BondForces(int from, int to)
     {
-        float bond = Recipe.Physics.BondStrength, length = Recipe.Physics.BondLength, stiffness = Recipe.Physics.Stiffness;
+        float bond = Recipe.Physics.BondStrength, length = Recipe.Physics.BondLength, stiffness = Recipe.Physics.Stiffness, straight = 2 * length * Recipe.Physics.Tension;
         int* p = atoms.Position;
         var scale = Vector128.Create(scaleX, scaleY, scaleZ, 0);
         for (int i = from; i < to; i++)
@@ -185,7 +185,7 @@ public sealed unsafe partial class Engine
                 if (stiffness > 0 && atoms.BondCount[j] == 2)
                 {
                     int* next = atoms.Bonds + j * MaxBonds;
-                    sum += Spring(at, Vector128.Load(p + 4 * (next[0] == i ? next[1] : next[0])), scale, stiffness, 2 * length);
+                    sum += Spring(at, Vector128.Load(p + 4 * (next[0] == i ? next[1] : next[0])), scale, stiffness, straight);
                 }
             }
             sum.Store(force + 4 * i);

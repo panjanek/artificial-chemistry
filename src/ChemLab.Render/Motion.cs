@@ -19,6 +19,11 @@ public sealed record Look
     public IReadOnlyDictionary<int, int> Cells { get; init; } = new Dictionary<int, int>();
     /// <summary>How much longer than usual a new bond is drawn at first, if it catches a free atom. It then pulls the atom in. This changes the picture only, not the simulation.</summary>
     public double Stretch { get; init; }
+    /// <summary>
+    /// How far apart the two parts are drawn after a bond between them breaks. They then drift back to where they are. A freed atom
+    /// stays bright for a moment. This changes the picture only, not the simulation.
+    /// </summary>
+    public double Snap { get; init; }
     /// <summary>Pictures per second, for things that take a certain time.</summary>
     public double PicturesPerSecond { get; init; } = 30;
     /// <summary>"4+" for molecules with at least 4 atoms, names and patterns such as EABF or E*F, or free atoms in a certain state such as E20. Everything else is background.</summary>
@@ -51,12 +56,28 @@ public sealed class Motion(Look look, Recipe recipe)
     /// </param>
     sealed record Topology(long Step, string Caption, (int a, int b)[] Bonds, Vector3[] Turns, float[] Solid, Vector3[] Color, Vector3[] Outline, (int[] wall, Vector3 color)[] Areas);
 
+    /// <summary>A bond that breaks, and the atoms on both sides if nothing else connects them.</summary>
+    sealed class Parting(int a, int b, int picture, float strength, float clear, int[] sideA, int[] sideB)
+    {
+        public readonly int A = a, B = b, Picture = picture;
+        /// <summary>Weaker in a time lapse, and if the bond was in the background.</summary>
+        public readonly float Strength = strength, Clear = clear;
+        /// <summary>The atoms that are drawn further away; empty for a side that is too large, or if the two are still connected.</summary>
+        public readonly int[] SideA = sideA, SideB = sideB;
+        /// <summary>From B to A when the bond broke, and how far each side can go.</summary>
+        public Vector3 Direction;
+        public (float a, float b)? Room;
+        /// <summary>When the same bond formed again.</summary>
+        public int Again = int.MaxValue;
+    }
+
     readonly List<Moment> moments = [];
     readonly SortedDictionary<int, Topology> pictures = [];
     readonly List<(int a, int b, int picture, float strength, bool formed)> flashes = [];
     /// <summary>Free atoms that get their first bond, or several at once.</summary>
     readonly List<(int atom, int[] partners, int picture, float strength)> arrivals = [];
     readonly Dictionary<(int atom, int picture), (float angle, float hold)> rooms = [];
+    readonly List<Parting> partings = [];
     readonly HashSet<(int element, int state)> free = [.. look.Highlight.Select(h => Regex.Match(h, @"^([A-Z][a-z]*)(\d+)$")).Where(m => m.Success)
         .Select(m => (recipe.Elements.Keys.ToList().IndexOf(m.Groups[1].Value), int.Parse(m.Groups[2].Value)))];
     readonly (Regex? name, int atoms)[] highlight = [.. look.Highlight.Where(h => !Regex.IsMatch(h, @"^[A-Z][a-z]*\d+$")).Select(h => Regex.Match(h, @"^(\d+)\+$") is { Success: true } m ? ((Regex?)null, int.Parse(m.Groups[1].Value)) : (Track.Pattern(h), 0))];
@@ -92,7 +113,7 @@ public sealed class Motion(Look look, Recipe recipe)
     /// <param name="engines">The simulation at each of the samples.</param>
     public IEnumerable<Scene> Scenes(IEnumerable<Engine> engines, IReadOnlyList<(long step, double picture)> samples)
     {
-        double reach = Math.Max(3 * look.Smoothness, look.Stretch > 0 ? Lead * look.PicturesPerSecond : 0); // how far to look ahead
+        double reach = Math.Max(3 * look.Smoothness, look.Stretch > 0 || look.Snap > 0 ? Lead * look.PicturesPerSecond : 0); // how far to look ahead
         int next = 0, count = (int)samples[^1].picture + 1, k = 0;
         foreach (var engine in engines)
         {
@@ -184,7 +205,9 @@ public sealed class Motion(Look look, Recipe recipe)
                 foreach (var caught in bonds.Except(previous.Bonds).Where(b => had.Contains(b.Item1) != had.Contains(b.Item2)).GroupBy(b => had.Contains(b.Item1) ? b.Item2 : b.Item1, b => had.Contains(b.Item1) ? b.Item1 : b.Item2))
                     arrivals.Add((caught.Key, [.. caught], now, strength));
             }
-            foreach (var (a, b) in previous.Bonds.Except(bonds)) flashes.Add((a, b, now, strength * 0.6f, false));
+            var broken = previous.Bonds.Except(bonds).ToArray();
+            foreach (var (a, b) in broken) flashes.Add((a, b, now, strength * 0.6f, false));
+            if (look.Snap > 0) Part(engine, analysis, bonds, broken, previous.Solid, now, strength);
         }
         var areas = cells.Where(c => filled[analysis.MoleculeOf[c.Wall[0]]] < int.MaxValue).OrderByDescending(c => c.Area)
             .Select(c => (c.Wall.Select(engine.Id).ToArray(), fill[filled[analysis.MoleculeOf[c.Wall[0]]]].color ?? Own(analysis.MoleculeOf[c.Wall[0]]))).ToArray();
@@ -223,6 +246,22 @@ public sealed class Motion(Look look, Recipe recipe)
         return number;
     }
 
+    /// <summary>Notes which bonds break. Parts of more than <see cref="LargestPart"/> atoms, such as the wall of a cell, stay where they are.</summary>
+    void Part(Engine engine, MoleculeAnalysis analysis, List<(int a, int b)> bonds, (int a, int b)[] broken, float[] clear, int now, float strength)
+    {
+        var present = bonds.ToHashSet();
+        foreach (var p in partings) if (p.Again == int.MaxValue && present.Contains((p.A, p.B))) p.Again = now;
+        if (broken.Length == 0) return;
+        var index = new int[engine.AtomCount];
+        for (int i = 0; i < index.Length; i++) index[engine.Id(i)] = i;
+        foreach (var (a, b) in broken)
+        {
+            int inA = analysis.MoleculeOf[index[a]], inB = analysis.MoleculeOf[index[b]];
+            int[] Side(int molecule) => inA != inB && Enumerable.Range(0, index.Length).Where(i => analysis.MoleculeOf[i] == molecule).Take(LargestPart + 1).ToArray() is { Length: <= LargestPart } side ? [.. side.Select(engine.Id)] : [];
+            partings.Add(new(a, b, now, strength, Math.Max(clear[a], clear[b]), Side(inA), Side(inB)));
+        }
+    }
+
     Vector3 Offset(Vector3 from, Vector3 to)
     {
         var d = to - from;
@@ -238,6 +277,7 @@ public sealed class Motion(Look look, Recipe recipe)
         flashes.RemoveAll(f => f.picture < picture - 45);
         foreach (var old in arrivals.Where(a => a.picture < picture - 3 * look.PicturesPerSecond)) rooms.Remove((old.atom, old.picture));
         arrivals.RemoveAll(a => a.picture < picture - 3 * look.PicturesPerSecond);
+        partings.RemoveAll(p => p.Picture < picture - 3 * look.PicturesPerSecond);
 
         int n = radius.Length;
         var target = new Vector3[n];
@@ -285,6 +325,7 @@ public sealed class Motion(Look look, Recipe recipe)
 
         var here = pictures[picture];
         var (drawn, catches) = Catch(picture, solid, sticks);
+        var breaks = Separate(picture, solid, ref drawn);
         var (place, middle) = Gather(here, drawn);
         var glow = flashes.Where(f => f.picture <= picture + 6).Select(f =>
         {
@@ -294,18 +335,38 @@ public sealed class Motion(Look look, Recipe recipe)
         var rings = catches.Where(c => c.Value.since is >= 0 and < RingTime).Select(c =>
         {
             float share = c.Value.since / RingTime;
-            return (atom: c.Key.a, at: place[c.Key.a] + Offset(place[c.Key.a], place[c.Key.b]) / 2, size: 0.6f + 1.3f * MathF.Sqrt(share), strength: c.Value.strength * (1 - share) * (1 - share));
-        }).ToArray();
+            return (atom: c.Key.a, at: place[c.Key.a] + Offset(place[c.Key.a], place[c.Key.b]) / 2, size: 0.6f + 1.3f * MathF.Sqrt(share), strength: c.Value.strength * (1 - share) * (1 - share), color: Renderer.HotColor);
+        }).Concat(breaks.Where(b => b.Value.since is >= 0 and < RingTime && b.Value.strength > 0.01f).Select(b =>
+        {
+            float share = b.Value.since / RingTime;
+            return (atom: b.Key.a, at: place[b.Key.a] + Offset(place[b.Key.a], place[b.Key.b]) / 2, size: 0.5f + 1.7f * MathF.Sqrt(share), strength: 2.8f * b.Value.strength * (1 - share) * (1 - share), color: Renderer.BreakingColor);
+        })).ToArray();
+        // The bond that is about to break shines red.
+        glow = [.. glow, .. breaks.Where(b => b.Value.since < 0.25f && b.Value.strength > 0.01f).Select(b => (place[b.Key.a] + Offset(place[b.Key.a], place[b.Key.b]) / 2, 1.8f * b.Value.strength * (b.Value.since < 0 ? MathF.Pow(1 + b.Value.since / Tear, 2) : 1 - b.Value.since / 0.25f), Renderer.BreakingColor))];
         var ends = new List<(int, Vector3)>(2 * sticks.Length);
         var growing = new List<(float, float, float)>(2 * sticks.Length);
         foreach (var (a, b, growth, turns) in sticks)
         {
+            if (breaks.ContainsKey((a, b))) continue;
             var d = drawn[b] - drawn[a] - turns;
             bool caught = catches.TryGetValue((a, b), out var c);
             float longest = (1.5f + (caught ? (float)look.Stretch : 0)) * bondLength;
             if (d.Length() > longest) d *= longest / d.Length(); // a new partner may still be on its way
             ends.AddRange([(a, d), (b, -d)]);
             var state = caught ? (Math.Clamp(1 + c.since / 0.2f, 0, 1), 1 - 0.55f * c.pull, c.strength * (c.since < 0 ? 1 : MathF.Exp(-c.since / 0.45f))) : (growth, 1f, 0f);
+            growing.AddRange([state, state]);
+        }
+        foreach (var ((a, b), (since, strength)) in breaks)
+        {
+            // First the bond gets hot and thin. When it breaks, what is left of it draws back into the two atoms.
+            float rise = Math.Clamp(1 + since / Tear, 0, 1), left = since < 0 ? 1 : 1 - since / 0.4f;
+            if (left <= 0 || strength < 0.02f) continue;
+            var d = Offset(drawn[a], drawn[b]);
+            float longest = (1.5f + (float)look.Snap) * bondLength;
+            if (since >= 0) longest = 1.3f * bondLength;
+            if (d.Length() > longest) d *= longest / d.Length();
+            ends.AddRange([(a, d), (b, -d)]);
+            var state = (since < 0 ? 1 : 0.85f * left, 1 - 0.3f * strength * rise * rise, -strength * MathF.Sqrt(rise));
             growing.AddRange([state, state]);
         }
         var areas = here.Areas.Select(a =>
@@ -366,6 +427,71 @@ public sealed class Motion(Look look, Recipe recipe)
             foreach (int partner in partners) catches[atom < partner ? (atom, partner) : (partner, atom)] = (since, Math.Clamp(pull, 0, 1), strength);
         }
         return (drawn, catches);
+    }
+
+    /// <summary>Seconds in which a bond glows before it breaks, and in which the parts are drawn back to where they are.</summary>
+    const float Tear = 0.6f, Return = 0.7f;
+    const int LargestPart = 14;
+
+    /// <summary>
+    /// Draws the two parts further from each other when a bond breaks, the smaller one more than the larger one, and keeps freed
+    /// atoms bright for a moment.
+    /// </summary>
+    /// <returns>For each bond that is about to break or has broken lately, the seconds since then.</returns>
+    Dictionary<(int a, int b), (float since, float strength)> Separate(int picture, float[] solid, ref Vector3[] drawn)
+    {
+        var breaks = new Dictionary<(int, int), (float, float)>();
+        if (partings.Count == 0) return breaks;
+        var clear = (float[])solid.Clone();
+        var moved = (Vector3[])drawn.Clone();
+        foreach (var p in partings)
+        {
+            float since = (float)((picture - p.Picture) / look.PicturesPerSecond);
+            if (since < -Tear || picture >= p.Again) continue;
+            breaks[(p.A, p.B)] = (since, p.Strength * p.Clear);
+            foreach (var side in new[] { p.SideA, p.SideB })
+                if (side.Length == 1 && since >= 0) solid[side[0]] = Math.Max(solid[side[0]], p.Strength * p.Clear * (1 - Smooth((since - 0.5f) / 1.1f)));
+            if (p.SideA.Length + p.SideB.Length == 0) continue;
+
+            if (p.Room is not { } room)
+            {
+                var d = Offset(drawn[p.B], drawn[p.A]);
+                if (d.Length() < 1e-3f) continue;
+                p.Direction = d / d.Length();
+                room = RoomFor(p, drawn, clear);
+                if (since >= 0) p.Room = room;
+            }
+            // A little before it breaks, all the way at once, and then slowly back.
+            float push = since < 0 ? 0.35f * Smooth(1 + since / Tear) : since < 0.12f ? 0.35f + 0.65f * Smooth(since / 0.12f) : MathF.Exp(-(since - 0.12f) / Return);
+            var shift = p.Direction * (push * p.Strength * p.Clear);
+            foreach (int i in p.SideA) moved[i] += shift * room.a;
+            foreach (int i in p.SideB) moved[i] -= shift * room.b;
+        }
+        drawn = moved;
+        return breaks;
+
+        static float Smooth(float x)
+        {
+            x = Math.Clamp(x, 0, 1);
+            return x * x * (3 - 2 * x);
+        }
+    }
+
+    /// <summary>How far each part can be moved before it covers another highlighted atom. The smaller part goes further.</summary>
+    (float a, float b) RoomFor(Parting p, Vector3[] at, float[] clear)
+    {
+        var parts = p.SideA.Concat(p.SideB).ToHashSet();
+        var others = Enumerable.Range(0, at.Length).Where(i => clear[i] > 0.5f && !parts.Contains(i)).ToArray();
+        float Free(int[] side, Vector3 direction)
+        {
+            float room = 0;
+            while (side.Length > 0 && room < look.Snap && side.All(i => others.All(o => Offset(at[i] + direction * (room + 0.1f), at[o]).Length() is var gap && (gap > 0.9f || gap >= Offset(at[i], at[o]).Length())))) room += 0.1f;
+            return room;
+        }
+        float snap = (float)look.Snap, a = Free(p.SideA, p.Direction), b = Free(p.SideB, -p.Direction);
+        float wanted = p.SideA.Length == 0 ? 0 : p.SideB.Length == 0 ? snap : snap * p.SideB.Length / (p.SideA.Length + p.SideB.Length);
+        a = Math.Min(a, Math.Max(wanted, snap - b)); // what one side has no room for, the other one takes over
+        return (a, Math.Min(b, snap - a));
     }
 
     /// <summary>How far an atom can be held back from its partner without covering other highlighted atoms, and by which angle it is then turned aside.</summary>

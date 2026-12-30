@@ -12,7 +12,7 @@ using ChemLab;
 static class Film
 {
     static readonly string[] ShotOptions =
-        ["from", "to", "seconds", "every", "color", "colors", "paint", "outline", "fill", "stretch", "reactions", "count", "highlight", "focus", "faint", "unused", "glow", "smooth", "follow", "zoom", "turn", "pitch", "cut", "open", "text", "no-label", "no-box", "threads", "quiet"];
+        ["from", "to", "seconds", "every", "color", "colors", "paint", "outline", "fill", "stretch", "snap", "reactions", "count", "highlight", "focus", "faint", "unused", "glow", "smooth", "follow", "zoom", "turn", "pitch", "cut", "open", "text", "no-label", "no-box", "threads", "quiet"];
     static readonly string[] Whole = ["title", "subtitle", "size", "fps", "quality", "fade", "crossfade", "out"];
 
     public static void Video(Options o)
@@ -182,6 +182,7 @@ static class Film
                 Fill = Pairs("fill", "|own"),
                 Cells = CellsAt(first),
                 Stretch = o.Number("stretch", 0),
+                Snap = o.Number("snap", 0),
                 PicturesPerSecond = fps,
                 Highlight = o.Text("highlight")?.Split(',', StringSplitOptions.TrimEntries) ?? ["2+"],
                 Open = o.Text("open")?.Split(',', StringSplitOptions.TrimEntries) ?? [],

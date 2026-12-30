@@ -269,13 +269,26 @@ public sealed unsafe partial class Engine : IDisposable
         Vector3 Anywhere() => new(random.Next() * boxSize[0], random.Next() * boxSize[1], is3D ? random.Next() * boxSize[2] : 0);
 
         int rings = Recipe.Molecules.Where(m => m.Ring is not null || m.Shell is not null).Sum(m => m.Count), ringsPlaced = 0, perRow = (int)Math.Ceiling(Math.Sqrt(rings));
+        Vector3 RingPlace(int k) => new(boxSize[0] * (k % perRow + 0.5f) / perRow, boxSize[1] * (k / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0);
+        var closed = Recipe.Molecules.Where(m => m.Ring is not null || m.Shell is not null).SelectMany(m => Enumerable.Repeat(m, m.Count))
+            .Select((m, k) => (centre: RingPlace(k), radius: m.Ring is not null ? Radius(m.Size) : MathF.Sqrt(1.2f * m.Size / (8 * MathF.PI)) + m.Atoms(Recipe)[0].Length * Recipe.Physics.BondLength)).ToArray();
+        Vector3 Outside(int length)
+        {
+            for (int attempt = 0; attempt < 10000; attempt++)
+            {
+                var at = Anywhere();
+                if (closed.All(c => Wrapped(at - c.centre).Length() > c.radius + length)) return at;
+            }
+            throw new RecipeException("there is no room outside the rings");
+        }
+        Vector3 Wrapped(Vector3 d) => new(d.X - boxSize[0] * MathF.Round(d.X / boxSize[0]), d.Y - boxSize[1] * MathF.Round(d.Y / boxSize[1]), is3D ? d.Z - boxSize[2] * MathF.Round(d.Z / boxSize[2]) : 0);
         foreach (var molecule in Recipe.Molecules.Where(m => m.Random is null))
         {
             var parts = molecule.Atoms(Recipe);
             for (int c = 0; c < molecule.Count; c++)
             {
-                if (molecule.Structure is not null) { Chain(parts[0], Anywhere(), random.Direction(Dimensions)); continue; }
-                var place = new Vector3(boxSize[0] * (ringsPlaced % perRow + 0.5f) / perRow, boxSize[1] * (ringsPlaced / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0);
+                if (molecule.Structure is not null) { Chain(parts[0], molecule.Outside ? Outside(parts[0].Length) : Anywhere(), random.Direction(Dimensions)); continue; }
+                var place = RingPlace(ringsPlaced);
                 if (molecule.Ring is not null) Ring(molecule, place); else Shell(molecule, place);
                 ringsPlaced++;
             }

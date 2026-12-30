@@ -49,7 +49,7 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
   "name": "example",
   "steps": 300000,
   "space": { "dim": 2, "size": [60, 60] },          // or 3 and [20, 20, 20]; the edges wrap around
-  "physics": { "stiffness": 10 },                   // also temperature, friction, repulsion, bondStrength, bondLength, freeRepulsion, dt
+  "physics": { "stiffness": 10 },                   // also temperature, friction, repulsion, bondStrength, bondLength, tension, freeRepulsion, dt
   "elements": {
     "A": { "count": 900, "maxBonds": 3 },
     "B": { "count": 6 }
@@ -62,7 +62,7 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
 }
 ```
 
-Units: atom diameter 1, atom mass 1, and energies in units of the temperature.
+Units: atom diameter 1, atom mass 1, and energies in units of the temperature. `tension` above 1 makes chains pull themselves straight a little, which keeps walls smooth.
 
 ### Rules
 
@@ -82,6 +82,7 @@ An atom has an element, which never changes, and a state, which rules can change
 | `x5+y0 -> x7-y6 @0.001 where x y in A B C and x != y` | Conditions on the elements behind the small letters. Here a copying error: next to an A, a B or C is built in instead of another A |
 | `a:M1 + b:S1 + c:M1 -> a:M2-c:M2 + b:S1 where a !~ c` | The opposite of `~`, for atoms with names. Here S joins two parts of a wall, but not two atoms of the same corner |
 | `a:M2-b:M2 + c:S1 -> a:M3-b:M3 + c:S1 where a + c` | S must touch both. Without the condition, only the middle atom has to touch the other two |
+| `a:Z1-b:Z1-c:Z1 -> a:Z1-c:Z1 + b:Z2 @0.01 where a + c < 2.3` | The outer two may be up to 2.3 apart instead of touching. Here a chain leaves out an atom, and the new bond draws its ends together: a small motor |
 | `off` | No rule. The place in the list stays, so other rules keep their numbers |
 | `A0 + B0 -> A1-B1 // they join` | A remark. Videos can show it when the rule is used, see `--reactions` |
 
@@ -130,7 +131,9 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 `sweep` compares these numbers as well (`cells`, `divisions`, `completeDivisions`).
 
-[Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus. The cells of [recipe 22](recipes/22-round-cells.json) are rounder and stay apart, because particles that cannot leave press the wall outwards.
+[Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus. The cells of [recipe 22](recipes/22-round-cells.json) are rounder and stay apart, because particles that cannot leave press the wall outwards. In [recipe 24](recipes/24-genome-cells.json) the genome is needed for all of it: it makes the wall, the particles and a thread that pulls the walls together, and the neck is only cut if there is genome on both sides. Without the genome, nothing happens at all.
+
+`"outside": true` places molecules anywhere except in rings and shells. Recipe 24 uses this for particles that destroy a genome outside of a cell.
 
 In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds, so `cells.csv` does not count it.
 
@@ -227,6 +230,7 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 | `--follow EABF` | Follow the first molecule with this name |
 | `--outline "G=#f43f5e,B=#a3e635"` | Draw a line around each molecule that contains G or B, so that families can be told apart although every atom has its own colour |
 | `--stretch 1.3` | Draw a bond that catches a free atom long and glowing at first, and let it pull the atom in. This changes the picture only |
+| `--snap 1.4` | Draw a bond that breaks in red, and let its two sides jump apart for a moment. This changes the picture only as well |
 | `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey |
 | `--reactions all` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe. `--reactions 5-37` shows it from second 5 to 37 |
 | `--count "G=predators,B=prey"` | A box with the number of molecules that contain G or B, and how it changes. `cells=cells` counts closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. Both boxes use the same corner |
@@ -245,8 +249,8 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 |---|---|
 | [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until there are about a hundred |
 | [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and three families use them up |
-| [3-predators](films/3-predators.json) | Strands that need an atom of another strand to copy themselves, first one hunt and then the whole population |
-| [4-cell](films/4-cell.json) | A cell makes its own membrane, grows and divides, again and again |
+| [3-predators](films/3-predators.json) | Strands that need an atom of another strand to copy themselves, first one hunt and then the whole population. It starts with a single prey and a single predator |
+| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it; and the same cell without a genome |
 | [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions |
 | [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane; copying strands inside a bubble of it, until it bursts |
 
@@ -254,7 +258,7 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --out videos/1-replicator.mp4
 ```
 
-It runs the recipes first and keeps them in `runs/films`, so that a second attempt is quicker.
+It runs the recipes first and keeps them in `runs/films` in the current folder, so that a second attempt is quicker. Runs and videos get large, so it is a good idea to start it from a folder outside the repository.
 
 ### How it works
 

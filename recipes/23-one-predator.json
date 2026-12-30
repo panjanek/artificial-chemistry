@@ -1,0 +1,42 @@
+{
+  "name": "one-predator",
+  "description": "As 21, but with a single prey and a single predator at the start, and predators that can go hungry five times longer. First the prey multiply, then the predators. In about half of all runs the only predator dies before it has offspring.",
+  "steps": 400000,
+  "space": {
+    "dim": 2,
+    "size": [80, 45]
+  },
+  "physics": { "freeRepulsion": 0.1 },
+  "elements": {
+    "B": { "count": 300, "color": "#a3e635" },
+    "G": { "count": 300, "color": "#f43f5e" },
+    "E": { "count": 250, "color": "#8b7cf6" },
+    "F": { "count": 250, "color": "#e2e8f0" }
+  },
+  "molecules": [
+    { "structure": "E8-B1-F1", "count": 1 },
+    { "structure": "E12-G1-F1", "count": 1 }
+  ],
+  "rules": [
+    "E8+E0 -> E4-E3 // catches a free E: a copy begins",
+    "x4-y1 -> x2-y5 // the next atom may catch",
+    "x5+x0 -> x7-x6 // catches a free atom of its own kind",
+    "x7-x6 -> x5+x0 @0.01 // lets go: it was in the wrong place",
+    "x3~y6 -> x2-y3 // the copy grows by one atom",
+    "x7-y3 -> x4-y3 // ready for the next atom",
+    "F4-F3 -> F8+F8 // the copy is complete",
+    "x2-y8 -> x9-y1 // the strands separate",
+    "x9-y9 -> x8+y8 // the strands separate",
+    "E8-F1 -> E0+F0",
+    "E8-G1 -> E12-G1 // a predator is hungry again",
+    "E12+E20 -> E4-E3 // takes the E of a prey: a copy begins",
+    "x20-y* -> x20+y20 // falls apart into food",
+    "G1 + B1 -> G1+B20 @0.3 // bites the prey",
+    "F1 -> F10 @0.0001 // dies of old age",
+    "G1 -> G10 @0.0001 // dies of hunger",
+    "x10-y* -> x10+y10 // falls apart",
+    "x10 -> x0 @0.02 // is free material again",
+    "x20 -> x0 @0.005 // food spoils"
+  ],
+  "output": { "metricsEvery": 2000 }
+}

@@ -62,11 +62,12 @@ public sealed unsafe partial class Engine
                 var (first, second) = atoms.Id[found[p].atom] < atoms.Id[found[q].atom] ? (found[p], found[q]) : (found[q], found[p]);
                 var (start, stop) = Rules.FindTriples(middle, (first.bonded, atoms.Species[first.atom]), (second.bonded, atoms.Species[second.atom]));
                 if (start == stop || AreBonded(first.atom, second.atom)) continue;
-                bool touching = Touching(first.atom, second.atom);
+                float apart = DistanceSquared(first.atom, second.atom);
+                bool touching = apart < reactionRadiusSquared;
                 for (int e = start; e < stop; e++)
                 {
                     ref var rule = ref Rules.TripleEntries[e];
-                    if (rule.AllTouch && !touching) continue; // for example because new bonds need contact
+                    if (rule.AllTouch && !(rule.ReachSquared > 0 ? apart < rule.ReachSquared : touching)) continue; // for example because new bonds need contact
                     // If the same three atoms fit the rule in another way with the same result, only one of them has a chance.
                     if (touching && (rule.Symmetric & 1) != 0 && atoms.Id[first.atom] < atoms.Id[b]) continue;
                     if (touching && (rule.Symmetric & 2) != 0 && atoms.Id[second.atom] < atoms.Id[b]) continue;
@@ -96,11 +97,11 @@ public sealed unsafe partial class Engine
     bool AreFar(int a, int b, int c, byte pairs) =>
         ((pairs & RuleSet.FirstPair) == 0 || !AreNear(a, b)) && ((pairs & RuleSet.SecondPair) == 0 || !AreNear(b, c)) && ((pairs & RuleSet.OuterPair) == 0 || !AreNear(a, c));
 
-    bool Touching(int i, int j)
+    float DistanceSquared(int i, int j)
     {
         int* a = atoms.Position + 4 * i, b = atoms.Position + 4 * j;
         float dx = (a[0] - b[0]) * scaleX, dy = (a[1] - b[1]) * scaleY, dz = (a[2] - b[2]) * scaleZ;
-        return dx * dx + dy * dy + dz * dz < reactionRadiusSquared;
+        return dx * dx + dy * dy + dz * dz;
     }
 
     /// <summary>Decides which offers are accepted. The atoms of the others keep their choice and do not react this round.</summary>

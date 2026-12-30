@@ -50,7 +50,9 @@ public sealed class Renderer
     const int Fine = 2, BandRows = 48;            // fine pixels per picture pixel along each axis; rows per band in fine pixels
     const float StickRadius = 0.17f, BallScale = 0.9f, ShadeReach = 0.8f, MaxShadePixels = 48;
     static readonly Vector3 Light = Vector3.Normalize(new(-0.5f, 0.62f, 0.75f)), Halfway = Vector3.Normalize(Light + Vector3.UnitZ);
-    static readonly Vector3 Backdrop = new(0.0045f, 0.0065f, 0.014f), FrameColor = new(0.05f, 0.07f, 0.11f), HotColor = new(1f, 0.85f, 0.55f);
+    static readonly Vector3 Backdrop = new(0.0045f, 0.0065f, 0.014f), FrameColor = new(0.05f, 0.07f, 0.11f);
+    /// <summary>Of bonds that form, and of bonds that break.</summary>
+    internal static readonly Vector3 HotColor = new(1f, 0.85f, 0.55f), BreakingColor = new(1f, 0.16f, 0.07f);
     static readonly byte[] Gamma = Enumerable.Range(0, 4097).Select(i => (byte)Math.Round(255 * Math.Pow(i / 4096.0, 1 / 2.2))).ToArray();
 
     /// <summary>A ball or, if it has a length, a stick from (X, Y, Z) to (X, Y, Z) + (Dx, Dy, Dz). X, Y and radii in fine pixels, Z in atom diameters towards the viewer.</summary>
@@ -233,14 +235,14 @@ public sealed class Renderer
                     if (clear * sharp <= 0.02f) continue;
                     float length = size * growth / 2, r = StickRadius * (0.5f + 0.5f * growth) * thickness * size;
                     if (scene.Is3D) (length, r) = (length * sharp, r * Swell(clear, sharp));
-                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), HotColor, Math.Min(1, heat)), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom]);
+                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), heat < 0 ? BreakingColor : HotColor, Math.Min(1, Math.Abs(heat))), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom]);
                 }
             }
             foreach (var (at, strength, color) in scene.Flashes)
                 foreach (var copy in Copies(scene.Offset(centre, at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength), true);
 
-            foreach (var (atom, at, size, strength) in scene.Rings)
-                foreach (var copy in Copies(scene.Offset(centre, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, HotColor * (0.6f * strength * Emphasis(atom)), true, true);
+            foreach (var (atom, at, size, strength, color) in scene.Rings)
+                foreach (var copy in Copies(scene.Offset(centre, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, color * (0.6f * strength * Emphasis(atom)), true, true);
             if (scene.Outline.Length > 0) AddOutlines(solid);
 
             // In 3D, molecules are kept in one piece and fade where they leave the box to come back on the other side.
