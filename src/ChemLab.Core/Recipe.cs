@@ -114,7 +114,7 @@ public sealed class Recipe
         foreach (var a in Attraction)
         {
             Require(a.Between.Length == 2 && a.Between.All(Elements.ContainsKey), $"attraction.between must name two known elements, got [{string.Join(", ", a.Between)}]");
-            Require(a.Strength is >= 0 and < 1000 && a.Range is > 0 and <= 10, "attraction needs a strength of 0 or more and a range above 0 and at most 10");
+            Require(a.Strength is > -1000 and < 1000 && a.Range is > 0 and <= 10, "attraction needs a strength between -1000 and 1000 and a range above 0 and at most 10");
         }
         void CheckMolecule(MoleculeSettings m)
         {
@@ -190,8 +190,9 @@ public sealed class ElementSettings
 public sealed class AttractionSettings
 {
     public string[] Between { get; set; } = [];
+    /// <summary>Below 0, the atoms keep each other at a distance instead.</summary>
     public float Strength { get; set; }
-    /// <summary>How far the attraction reaches beyond contact.</summary>
+    /// <summary>How far the force reaches beyond contact.</summary>
     public float Range { get; set; } = 1;
 }
 

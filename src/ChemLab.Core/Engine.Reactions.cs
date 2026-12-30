@@ -62,9 +62,10 @@ public sealed unsafe partial class Engine
                 ref var rule = ref Rules.PairEntries[favouriteEntry[i]];
                 // Entries are written for the atom with the lower id first.
                 var (a, b) = atoms.Id[i] < atoms.Id[j] ? (i, j) : (j, i);
+                bool bonded = AreBonded(a, b);
+                if (Log is not null) Note(rule.Source, [a, b], [rule.NewA, rule.NewB], rule.BondAfter ? [(0, 1)] : []);
                 atoms.Species[a] = rule.NewA;
                 atoms.Species[b] = rule.NewB;
-                bool bonded = AreBonded(a, b);
                 if (rule.BondAfter && !bonded)
                 {
                     Link(a, b);
@@ -89,12 +90,22 @@ public sealed unsafe partial class Engine
                 int j = favourite[i];
                 if (j == InTriple || (j >= 0 && favourite[j] == i)) continue; // it has just reacted with others
                 ref var rule = ref Rules.SingleEntries[entry];
+                if (Log is not null) Note(rule.Source, [i], [rule.NewA], []);
                 atoms.Species[i] = rule.NewA;
                 RefreshTag(i);
                 Fired[rule.Source]++;
                 ReactionCount++;
             }
         }
+    }
+
+    /// <summary>Must be called before the reaction is carried out.</summary>
+    void Note(int rule, int[] who, int[] species, (int, int)[] bondsAfter)
+    {
+        var before = new List<(int, int)>();
+        for (int i = 0; i < who.Length; i++)
+            for (int j = i + 1; j < who.Length; j++) if (AreBonded(who[i], who[j])) before.Add((i, j));
+        Log!.Add(new(Step, rule, [.. who.Select((a, k) => (atoms.Id[a], atoms.Element[a], StateOf(a), species[k] % Rules.StateCount))], [.. before], bondsAfter));
     }
 
     void Propose(int chunk)

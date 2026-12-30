@@ -134,6 +134,11 @@ public sealed unsafe partial class Engine
         foreach (var (a, b, c, entry, _) in accepted)
         {
             ref var rule = ref Rules.TripleEntries[entry];
+            if (Log is not null)
+            {
+                int after = rule.BondsAfter;
+                Note(rule.Source, [a, b, c], [rule.NewA, rule.NewB, rule.NewC], [.. new[] { (0, 1, RuleSet.FirstPair), (1, 2, RuleSet.SecondPair), (0, 2, RuleSet.OuterPair) }.Where(p => (after & p.Item3) != 0).Select(p => (p.Item1, p.Item2))]);
+            }
             (atoms.Species[a], atoms.Species[b], atoms.Species[c]) = (rule.NewA, rule.NewB, rule.NewC);
             ReadOnlySpan<(int i, int j, int pair)> pairs = [(a, b, RuleSet.FirstPair), (b, c, RuleSet.SecondPair), (a, c, RuleSet.OuterPair)];
             bool broken = false;

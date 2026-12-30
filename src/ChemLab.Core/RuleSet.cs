@@ -32,6 +32,9 @@ public sealed record Condition(string Letter, bool Is, string[] OneOf);
 /// <param name="AllTouch">Whether the first and the third atom must touch, too.</param>
 public sealed record Rule(int Number, string Text, RuleAtom[] Atoms, Relation[] Before, byte BondsAfter, double Probability, List<Condition> Conditions, byte Far, bool AllTouch)
 {
+    /// <summary>What stands after "//": a remark for people, also shown in videos.</summary>
+    public string Note { get; init; } = "";
+
     /// <summary>True if the rule gives this element a bond that was not there before.</summary>
     public bool AddsBondTo(string element)
     {
@@ -77,6 +80,7 @@ public record struct TripleEntry(ulong Threshold, int Source, int NewA, int NewB
 /// x5+y0 -> x7-y6 @0.001 where x y in A B C and x != y   conditions on the elements behind the small letters
 /// a:M1 + b:S1 + c:M1 -> a:M2-c:M2 + b:S1 where a !~ c   the opposite of '~': a and c are not connected through three bonds or fewer
 /// a:M2-b:M2 + c:S1 -> a:M3-b:M3 + c:S1 where a + c       a and c touch, too; otherwise only the middle atom has to touch both others
+/// A1-B1   -> A0 + B0 // falls apart     a remark after two slashes
 /// off                       no rule; keeps its place in the list, so that others keep their numbers
 /// </code>
 /// All rules that fit the same atoms compete. Of three atoms, exactly those pairs are bonded that are joined by '-': on the left as a condition, on the right as the result.
@@ -126,7 +130,7 @@ public sealed class RuleSet
         }
         void ThrowIfWrong() { if (errors.Count > 0) throw new RecipeException(string.Join("\n", errors)); }
         for (int i = 1; i <= recipe.Rules.Count; i++)
-            if (!IsOff(recipe.Rules[i - 1])) Attempt(i, () => rules.Add(ParseRule(i, recipe.Rules[i - 1])));
+            if (!IsOff(recipe.Rules[i - 1])) Attempt(i, () => rules.Add(ParseRule(i, recipe.Rules[i - 1].Split("//")[0].TrimEnd()) with { Note = string.Concat(recipe.Rules[i - 1].Split("//").Skip(1)).Trim() }));
         ThrowIfWrong();
         Rules = rules;
         HasTriples = rules.Any(r => r.Atoms.Length == 3);

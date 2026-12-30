@@ -14,6 +14,35 @@ public class RunTests
     [OneTimeTearDown]
     public void DeleteFolder() => Directory.Delete(root, recursive: true);
 
+    [Test]
+    public void TheLogListsEveryReaction()
+    {
+        using var e = new Engine(Recipe.Parse(Everything(2).ToJson(), ["environment.mutation=0"]), 1);
+        var log = e.Log = [];
+        long before = e.ReactionCount;
+        var fired = e.Fired.ToArray();
+        var states = Enumerable.Range(0, e.AtomCount).ToDictionary(e.Id, e.StateOf);
+        var bonds = Bonds();
+        e.Run(80); // before the first flood; mutation is switched off
+        Assert.That(log, Has.Count.EqualTo(e.ReactionCount - before).And.Count.GreaterThan(20));
+        Assert.That(log.GroupBy(r => r.Rule).Select(g => (g.Key, (long)g.Count())), Is.EquivalentTo(e.Fired.Select((f, i) => (i, f - fired[i])).Where(f => f.Item2 > 0)));
+        foreach (var r in log)
+        {
+            foreach (var (id, _, was, becomes) in r.Atoms)
+            {
+                Assert.That(states[id], Is.EqualTo(was));
+                states[id] = becomes;
+            }
+            (int, int) Pair((int i, int j) p) => (Math.Min(r.Atoms[p.i].id, r.Atoms[p.j].id), Math.Max(r.Atoms[p.i].id, r.Atoms[p.j].id));
+            foreach (var p in r.Before) Assert.That(bonds.Remove(Pair(p)));
+            foreach (var p in r.After) Assert.That(bonds.Add(Pair(p)));
+        }
+        Assert.That(states, Is.EquivalentTo(Enumerable.Range(0, e.AtomCount).ToDictionary(e.Id, e.StateOf)));
+        Assert.That(bonds, Is.EquivalentTo(Bonds()));
+
+        HashSet<(int, int)> Bonds() => [.. Enumerable.Range(0, e.AtomCount).SelectMany(i => Enumerable.Range(0, e.BondCount(i)).Select(k => (e.Id(i), e.Id(e.Bond(i, k))))).Where(b => b.Item1 < b.Item2)];
+    }
+
     /// <summary>Uses every feature at once: attraction, soft atoms, stiffness, all kinds of rules, floods and mutation.</summary>
     internal static Recipe Everything(int dim, int seed = 5) => Recipe.Parse($$"""
         {

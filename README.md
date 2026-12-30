@@ -54,7 +54,7 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
     "A": { "count": 900, "maxBonds": 3 },
     "B": { "count": 6 }
   },
-  "attraction": [ { "between": ["A", "A"], "strength": 0.5, "range": 1 } ],
+  "attraction": [ { "between": ["A", "A"], "strength": 0.5, "range": 1 } ],   // below 0: they keep each other at a distance
   "molecules": [ { "structure": "B1-A2", "count": 3 } ],   // or a ring, see "Cells" below, or random chains, see "Search"
   "rules": [ "B0 + A0 -> B1-A2", "B1 + A0 -> B2-A1", "A1 ^ A2 -> A2-A3", "B2-A3 -> B1+A4" ],
   "environment": { "flood": { "every": 30000, "fraction": 0.5 }, "mutation": 0 },   // mutation: chance per atom and step of a random new state
@@ -83,6 +83,7 @@ An atom has an element, which never changes, and a state, which rules can change
 | `a:M1 + b:S1 + c:M1 -> a:M2-c:M2 + b:S1 where a !~ c` | The opposite of `~`, for atoms with names. Here S joins two parts of a wall, but not two atoms of the same corner |
 | `a:M2-b:M2 + c:S1 -> a:M3-b:M3 + c:S1 where a + c` | S must touch both. Without the condition, only the middle atom has to touch the other two |
 | `off` | No rule. The place in the list stays, so other rules keep their numbers |
+| `A0 + B0 -> A1-B1 // they join` | A remark. Videos can show it when the rule is used, see `--reactions` |
 
 Of three atoms, exactly those joined by `-` are bonded, before and after. `^` and `~` work only between two atoms. If several rules fit the same atoms, chance decides; a rule with a named state does not take precedence over one with `*`.
 
@@ -224,6 +225,9 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 | `--highlight EABF,E*F` | Draw only these molecules clearly. The default, `2+`, is every molecule |
 | `--faint 0.05`, `--glow 0.5` | How visible everything else is, and how much the highlighted molecules glow |
 | `--follow EABF` | Follow the first molecule with this name |
+| `--outline "G=#f43f5e,B=#a3e635"` | Draw a line around each molecule that contains G or B, so that families can be told apart although every atom has its own colour |
+| `--stretch 1.3` | Draw a bond that catches a free atom long and glowing at first, and let it pull the atom in. This changes the picture only |
+| `--reactions` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe |
 | `--cut 1`, `--open H,T` | 3D: cut away the front half, here only of atoms H and T, to look into a bubble |
 | `--text "2-7 A strand"` | A caption. `"@1200+5 The first copy"` starts it at step 1,200 |
 

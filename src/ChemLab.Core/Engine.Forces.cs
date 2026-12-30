@@ -50,7 +50,7 @@ public sealed unsafe partial class Engine
         moveJob = MoveChunk;
 
         // One specialised copy of the kernel per combination, so that unused features cost nothing.
-        bool attract = Recipe.Attraction.Any(a => a.Strength > 0), soft = Recipe.Physics.FreeRepulsion != 1;
+        bool attract = Recipe.Attraction.Any(a => a.Strength != 0), soft = Recipe.Physics.FreeRepulsion != 1;
         pairKernel = (is3D, attract, soft) switch
         {
             (false, false, false) => &PairForces<No, No, No>,

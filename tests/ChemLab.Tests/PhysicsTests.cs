@@ -12,7 +12,7 @@ public class PhysicsTests
           "space": { "dim": {{dim}}, "size": [{{(dim == 2 ? "22, 17" : "9, 11, 8")}}] },
           "physics": { "stiffness": 10, "freeRepulsion": {{(soft ? 0.1 : 1)}} },
           "elements": { "A": { "count": 40 }, "B": { "count": 37 }, "C": { "count": 50, "state": 1 } },
-          "attraction": [ {{(attract ? """{ "between": ["A", "B"], "strength": 1.5, "range": 1.2 }, { "between": ["B", "B"], "strength": 0.7, "range": 0.4 }""" : "")}} ],
+          "attraction": [ {{(attract ? """{ "between": ["A", "B"], "strength": 1.5, "range": 1.2 }, { "between": ["B", "B"], "strength": 0.7, "range": 0.4 }, { "between": ["A", "C"], "strength": -0.9, "range": 0.8 }""" : "")}} ],
           "molecules": [ { "structure": "A1-B1-C1-A1-A1", "count": 8 }, { "ring": "B2", "size": 6, "count": 2 } ],
           "rules": [ "A0 + B0 -> A1-B1 @0.01" ]
         }

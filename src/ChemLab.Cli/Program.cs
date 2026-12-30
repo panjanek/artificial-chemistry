@@ -83,7 +83,8 @@ const string Help = """
       --smooth <s>         movements are averaged over about twice this time, which removes the
                            trembling; 0 shows it (default: 0.2)
       --highlight <list>   show these molecules clearly and the rest faintly: names or patterns such as
-                           EABF,E*F, or 2+ for all with two atoms or more (default: 2+)
+                           EABF,E*F, or 2+ for all with two atoms or more (default: 2+); also free atoms
+                           in one state, such as E20
       --faint <x> *        how visible the rest is (default: 0.13)
       --focus <x> *        only things within this distance of the middle are clear; 0: all (default)
       --follow <what> *    also a molecule such as EABF or E*F (the first one), 'box', or a point: 12/8
@@ -93,6 +94,12 @@ const string Help = """
       --colors <list>      e.g. A=#38bdf8,B=#a3e635
       --paint <list>       like --colors, for elements in highlighted molecules; M=own gives every
                            molecule a colour of its own
+      --outline <list>     a line around each molecule that contains the element, e.g. G=#f43f5e,B=#a3e635;
+                           M=own as for --paint. Atoms keep their own colours
+      --stretch <x>        draw a bond that catches a free atom longer by up to x at first, and let it pull
+                           the atom in, so that it can be seen. The simulation stays the same (default: 0)
+      --reactions          a box with the latest reactions of the followed molecule. The words below each
+                           one are the remark behind its rule in the recipe: "A0 + B0 -> A1-B1 // they join"
       --glow <x> *         light around highlighted molecules (default: 0.5)
       --title <text>, --subtitle <text>
       --text "2-7 <text>"  a caption from second 2 to 7, or "@1200+5 <text>": for 5 seconds from step 1200;

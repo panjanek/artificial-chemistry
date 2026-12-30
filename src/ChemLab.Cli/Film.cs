@@ -12,7 +12,7 @@ using ChemLab;
 static class Film
 {
     static readonly string[] ShotOptions =
-        ["from", "to", "seconds", "every", "color", "colors", "paint", "highlight", "focus", "faint", "unused", "glow", "smooth", "follow", "zoom", "turn", "pitch", "cut", "open", "text", "no-label", "no-box", "threads", "quiet"];
+        ["from", "to", "seconds", "every", "color", "colors", "paint", "outline", "stretch", "reactions", "highlight", "focus", "faint", "unused", "glow", "smooth", "follow", "zoom", "turn", "pitch", "cut", "open", "text", "no-label", "no-box", "threads", "quiet"];
     static readonly string[] Whole = ["title", "subtitle", "size", "fps", "quality", "fade", "crossfade", "out"];
 
     public static void Video(Options o)
@@ -178,6 +178,9 @@ static class Film
                 ColorBy = colorBy,
                 Elements = Pairs("colors", "").ToDictionary(),
                 Paint = Pairs("paint", "|own"),
+                Outline = Pairs("outline", "|own"),
+                Stretch = o.Number("stretch", 0),
+                PicturesPerSecond = fps,
                 Highlight = o.Text("highlight")?.Split(',', StringSplitOptions.TrimEntries) ?? ["2+"],
                 Open = o.Text("open")?.Split(',', StringSplitOptions.TrimEntries) ?? [],
                 Smoothness = o.Number("smooth", 0.2) * fps,
@@ -257,6 +260,65 @@ static class Film
             return events;
         }
 
+        /// <summary>What happens to the followed molecule: the picture, the atoms before and after, and the remark in the recipe.</summary>
+        public List<(int picture, string formula, string note)> Reactions(Func<Vector3, string> colour)
+        {
+            var found = new List<(int, string, string)>();
+            if (!Options.Has("reactions")) return found;
+            if (follow is null) throw new RecipeException("--reactions needs --follow <atom>: it shows what happens to that molecule");
+            int every = recipe.Reactions.Every, picture = 0;
+            long first = (long)Steps[0], last = (long)Steps[^1];
+            var log = new List<Reaction>();
+            var names = recipe.Elements.Keys.ToArray();
+            HashSet<int> before = [];
+            foreach (var engine in folder.Replay(recipe, Enumerable.Range(0, (int)((last - first) / every) + 1).Select(k => first + (long)k * every), 1))
+            {
+                engine.Log = log;
+                while (picture < Steps.Count - 1 && Steps[picture] < engine.Step) picture++;
+                var now = int.TryParse(TargetAt(picture / fps), out int atom) ? MembersOf(engine, atom) : [];
+                foreach (var r in log.Where(r => r.Atoms.Any(a => before.Contains(a.id) || now.Contains(a.id)))) found.Add((picture, Formula(r, engine.Rules.Rules[r.Rule]), engine.Rules.Rules[r.Rule].Note));
+                log.Clear();
+                before = now;
+            }
+            return found;
+
+            string Formula(Reaction r, Rule rule)
+            {
+                // In the order in which the rule names them.
+                var order = Orders(r.Atoms.Length).First(o => Fits(o) || o.SequenceEqual(Enumerable.Range(0, o.Length).Reverse()));
+                string Atom(int k, bool after)
+                {
+                    var a = r.Atoms[order[k]];
+                    return $@"{{\1c&H{colour(Colors.FromHex(look.Elements.GetValueOrDefault(names[a.element], recipe.Elements[names[a.element]].Color)))}&}}{names[a.element]}<{(after ? a.after : a.before)}>";
+                }
+                string Side((int, int)[] bonds, bool after)
+                {
+                    bool Bonded(int i, int j) => bonds.Any(b => b == (order[i], order[j]) || b == (order[j], order[i]));
+                    // Bonded atoms next to each other, although a new one may have come between the others.
+                    int n = order.Length;
+                    var line = Orders(n).MaxBy(o => Enumerable.Range(0, n - 1).Count(k => Bonded(o[k], o[k + 1])) * 10 - Enumerable.Range(0, n).Count(k => o[k] != k))!;
+                    return string.Concat(line.Select((k, i) => (i == 0 ? "" : Bonded(line[i - 1], k) ? "<->" : "<+>") + Atom(k, after)));
+                }
+                return Side(r.Before, false) + "<=>" + Side(r.After, true);
+
+                bool Fits(int[] o) => Enumerable.Range(0, o.Length).All(k => (rule.Atoms[k].Before?.Contains(r.Atoms[o[k]].before) ?? true) && (char.IsLower(rule.Atoms[k].Name[0]) || rule.Atoms[k].Name == names[r.Atoms[o[k]].element]))
+                    && Enumerable.Range(0, o.Length - 1).All(k => rule.Before[k] == Relation.Bonded == r.Before.Any(b => b == (o[k], o[k + 1]) || b == (o[k + 1], o[k])));
+            }
+            static int[][] Orders(int n) => n switch { 1 => [[0]], 2 => [[0, 1], [1, 0]], _ => [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] };
+        }
+
+        static HashSet<int> MembersOf(Engine engine, int id)
+        {
+            int start = 0;
+            while (engine.Id(start) != id) start++;
+            var list = new List<int> { start };
+            var seen = new HashSet<int>(list);
+            for (int k = 0; k < list.Count; k++)
+                for (int b = 0; b < engine.BondCount(list[k]); b++)
+                    if (seen.Add(engine.Bond(list[k], b))) list.Add(engine.Bond(list[k], b));
+            return [.. list.Select(engine.Id)];
+        }
+
         static long BondsOf(Engine engine, int id)
         {
             int start = 0;
@@ -327,6 +389,7 @@ static class Film
                     {
                         Width = Width, Height = Height, Centre = centre, Zoom = (float)zoom(t), Yaw = 25 + (float)turn(t), Pitch = (float)pitch(t), Cut = (float)Math.Min(1, cut(t)),
                         Focus = (float)focus(t), Faint = (float)faint(t), Glow = (float)glow(t), UnusedSize = (float)Options.Number("unused", 0.6), Frame = !Options.Has("no-box"),
+                        Marked = int.TryParse(TargetAt(t), out int marked) ? marked : null,
                     }));
                 }
             }
@@ -382,10 +445,55 @@ static class Film
                 Line("Caption", from + captions[k].from, from + until, $@"{{\fad(500,400)\1a&HFF&\bord{Size(26)}\blur{Size(22)}}}" + Colored(plain));
                 Line("Caption", from + captions[k].from, from + until, @"{\fad(500,400)\blur2}" + Colored(captions[k].words), layer: 1);
             }
+            Box(shot.Reactions(c => { var (r, g, b) = Colors.ToBytes(c); return $"{b:X2}{g:X2}{r:X2}"; }), from, end);
             if (shot.Options.Has("no-label")) return;
             const int Each = 3; // pictures per number: faster ones cannot be read
             for (int k = crossBefore / 2; k < shot.Steps.Count - crossAfter / 2; k += Each)
                 Line("Step", from + k / fps, from + Math.Min(k + Each, shot.Steps.Count - crossAfter / 2) / fps, string.Create(CultureInfo.InvariantCulture, $"step {shot.Steps[k]:#,0}"));
+        }
+
+        /// <summary>The latest reactions, the newest one at the bottom.</summary>
+        void Box(List<(int picture, string formula, string note)> reactions, double from, double end)
+        {
+            if (reactions.Count == 0) return;
+            const int Rows = 4, Wide = 560, Row = 88, Top = 62, Right = 60, Low = 130, Edge = 18;
+            string S(double at1080) => (at1080 * height / 1080).ToString("0.##", CultureInfo.InvariantCulture);
+            double left = 1080.0 * width / height - Right - Wide, high = Top + Rows * Row + 10, top = 1080 - Low - high;
+            string corner = $"m {S(Edge)} 0 l {S(Wide - Edge)} 0 b {S(Wide)} 0 {S(Wide)} 0 {S(Wide)} {S(Edge)} l {S(Wide)} {S(high - Edge)} b {S(Wide)} {S(high)} {S(Wide)} {S(high)} {S(Wide - Edge)} {S(high)} l {S(Edge)} {S(high)} b 0 {S(high)} 0 {S(high)} 0 {S(high - Edge)} l 0 {S(Edge)} b 0 0 0 0 {S(Edge)} 0";
+            // Several at once appear one after the other, so that each can be seen.
+            const double Apart = 0.5;
+            var shown = new List<(double at, string formula, string note, int times)>();
+            foreach (var (picture, formula, note) in reactions)
+            {
+                double at = picture / fps;
+                if (shown.Count > 0 && shown[^1].at + Apart > at) at = shown[^1].at + Apart;
+                if (at - picture / fps < 2) shown.Add((at, formula, note, 1));
+            }
+            const double Quiet = 6; // seconds after which the box disappears, until something happens again
+            for (int k = 0; k < shown.Count;)
+            {
+                int first = k++;
+                while (k < shown.Count && shown[k].at - shown[k - 1].at <= Quiet) k++;
+                double a = from + shown[first].at, b = from + Math.Min(end, shown[k - 1].at + Quiet);
+                if (a >= b) break;
+                Line("Box", a, b, $@"{{\fad(400,600)\an7\pos({S(left)},{S(top)})\bord0\1c&H1E140C&\1a&H20&\p1}}{corner}", 2);
+                Line("Box", a, b, $@"{{\fad(400,600)\an7\pos({S(left + 28)},{S(top + 16)})\fs{Size(25)}\1c&HB8A494&}}What the molecule in the middle does", 3);
+            }
+            for (int k = 0; k < shown.Count; k++)
+                for (int row = 0; row < Rows && k + row < shown.Count; row++)
+                {
+                    double a = shown[k + row].at, b = k + row + 1 < shown.Count ? shown[k + row + 1].at : end;
+                    if (a >= end) break;
+                    if (Enumerable.Range(k + 1, row).Any(j => shown[j].at - shown[j - 1].at > Quiet)) break; // it has gone with the box
+                    bool leaves = b - a > Quiet;
+                    if (leaves) b = a + Quiet;
+                    double y = top + Top + (Rows - 1 - row) * Row, before = row == 0 ? y : y + Row;
+                    string place = $@"\an7\move({S(left + 28)},{S(before)},{S(left + 28)},{S(y)},0,220)", faint = $@"\alpha&H{new[] { "00", "58", "88", "B0" }[row]}&", appear = row == 0 || leaves ? $@"\fad({(row == 0 ? 250 : 0)},{(leaves ? 600 : 0)})" : "";
+                    string text = shown[k].formula.Replace("<->", $@"{{\1c&HF4EEE8&}}\h–\h").Replace("<+>", $@"{{\1c&HB8A494&}}\h+\h").Replace("<=>", $@"{{\1c&HB8A494&}}\h\h→\h\h");
+                    text = Regex.Replace(text, @"([A-Z][a-z]*)<(\d+)>", $@"$1{{\fs{Size(23)}}}$2{{\fs{Size(38)}}}");
+                    Line("Box", from + a, from + b, $@"{{{place}{faint}{appear}\fs{Size(38)}}}{text}", 3);
+                    if (shown[k].note != "") Line("Box", from + a, from + b, $@"{{\an7\move({S(left + 28)},{S(before + 42)},{S(left + 28)},{S(y + 42)},0,220){faint}{appear}\fs{Size(26)}\1c&HE0D4C8&}}{shown[k].note}", 3);
+                }
         }
 
         /// <summary>[#a3e635]words[/] are drawn in that colour.</summary>
@@ -413,6 +521,7 @@ static class Film
                 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
                 {Style("Title", "Segoe UI Semibold", 92, 0, "&H00F4EEE8", 5, 110, 0)}
                 {Style("Caption", "Segoe UI Semibold", 46, 0, "&H00F4EEE8", 2, 160, 70)}
+                {Style("Box", "Segoe UI Semibold", 38, 0, "&H00F4EEE8", 7, 0, 0).Replace($",1,{Size(5)},0,", ",1,0,0,")}
                 {Style("Step", "Segoe UI", 26, 0, "&H50D8C8B8", 3, 70, 60)}
                 [Events]
                 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

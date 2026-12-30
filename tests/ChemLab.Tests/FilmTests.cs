@@ -127,7 +127,7 @@ public class FilmTests
         for (int k = 0; k < scenes.Count; k++)
         {
             var scene = scenes[k];
-            var drawn = Enumerable.Range(0, scene.Bonds.Length / 2).ToDictionary(b => (scene.Bonds[2 * b].atom, scene.Bonds[2 * b + 1].atom), b => scene.Growth[2 * b]);
+            var drawn = Enumerable.Range(0, scene.Bonds.Length / 2).ToDictionary(b => (scene.Bonds[2 * b].atom, scene.Bonds[2 * b + 1].atom), b => scene.Growth[2 * b].length);
             foreach (var (bond, growth) in drawn)
             {
                 bool Exists(int picture) => picture < 0 || picture >= truth.Count || truth[picture].bonds.Contains(bond);
@@ -144,6 +144,58 @@ public class FilmTests
     }
 
     [Test]
+    public void ANewBondIsLongAtFirstAndPullsTheAtomIn()
+    {
+        var recipe = Make("""
+            "A": { "count": 40 }, "B": { "count": 0 }
+            """, molecules: """{ "structure": "B1-B1", "count": 8 }""", rules: "\"B1 + A0 -> B2-A1 @0.2\"");
+        var look = new Look { Smoothness = 6, Stretch = 1.3 };
+        var (scenes, truth) = Film(recipe, Every(4, 240), look);
+        int seen = 0, stretched = 0;
+        foreach (var bond in truth[^1].bonds.Except(truth[0].bonds))
+        {
+            int formed = truth.FindIndex(t => t.bonds.Contains(bond));
+            if (formed is < 30 or > 190) continue;
+            seen++;
+            double Length(int k) => scenes[k].Offset(scenes[k].Position[bond.Item1], scenes[k].Position[bond.Item2]).Length();
+            (float length, float thickness, float heat) Drawn(int k) => scenes[k].Growth[Array.FindIndex(scenes[k].Bonds, b => b.atom == bond.Item1 && (scenes[k].Offset(scenes[k].Position[bond.Item1], scenes[k].Position[bond.Item2]) - b.toPartner).Length() < 0.01f)];
+            Assert.That(Length(formed), Is.InRange(0.8, 2.8));
+            if (Length(formed) > 1.9) stretched++;
+            Assert.That(Length(formed + 40), Is.InRange(0.8, 1.25), "as long as any other bond a little later");
+            Assert.That(Drawn(formed).thickness, Is.LessThan(0.6));
+            Assert.That(Drawn(formed + 40).thickness, Is.EqualTo(1).Within(0.05));
+            Assert.That(Drawn(formed).heat, Is.GreaterThan(Drawn(formed + 40).heat + 0.3));
+            int free = truth[0].at.Length - 1 - bond.Item2 < 40 ? bond.Item2 : bond.Item1;
+            Assert.That(scenes[formed - 3].Solid![free], Is.GreaterThan(0.8), "it lights up before");
+            Assert.That(scenes[formed].Rings, Is.Not.Empty);
+        }
+        Assert.That(seen, Is.GreaterThan(3));
+        Assert.That(stretched, Is.GreaterThan(0.6 * seen), "most new bonds are long at first; the others have no room for it");
+        // It is only drawn differently: without it, everything but the caught atoms is in the same place.
+        var plain = Film(recipe, Every(4, 240), look with { Stretch = 0 }).scenes;
+        Assert.That(plain[200].Step, Is.EqualTo(scenes[200].Step));
+        Assert.That(plain[200].Bonds.Select(b => b.atom), Is.EqualTo(scenes[200].Bonds.Select(b => b.atom)));
+        Assert.That(plain.All(s => s.Rings.Length == 0));
+    }
+
+    [Test]
+    public void ALineGoesAroundEachMoleculeOfAKind([Values(2, 3)] int dim)
+    {
+        var recipe = Make("""
+            "A": { "count": 0, "color": "#ffffff" }, "B": { "count": 0, "color": "#ffffff" }
+            """, molecules: """{ "structure": "A1-A1", "count": 1 }, { "structure": "B1-B1", "count": 1 }""", dim: dim);
+        var scene = Film(recipe, [0, 1], new Look { Outline = [("B", "#ff0000")] }).scenes[0];
+        int Red(int atom)
+        {
+            var picture = new Renderer().Draw(scene, new View { Width = 300, Height = 300, Centre = scene.Position[atom], Zoom = 2, Glow = 0, Frame = false });
+            return Enumerable.Range(0, 300 * 300).Count(p => Math.Abs(p % 300 - 150) < 50 && Math.Abs(p / 300 - 150) < 50 && picture[p % 300, p / 300] is var (r, g, b) && r > 100 && r > 2 * g && r > 2 * b);
+        }
+        Assert.That(Red(0), Is.Zero);
+        Assert.That(Red(2), Is.GreaterThan(100));
+        Assert.That(() => new Motion(new Look { Outline = [("X", "own")] }, recipe), Throws.TypeOf<RecipeException>());
+    }
+
+    [Test]
     public void MoleculesStayTogetherInATimeLapse()
     {
         // The ring takes in atoms that were anywhere in the box a moment ago. Pulled the shorter way at that time, some would end up around the box.
@@ -154,7 +206,7 @@ public class FilmTests
         Assert.That(truth[^1].bonds, Has.Count.GreaterThan(40), "it grows");
         foreach (var scene in scenes)
         {
-            var old = Enumerable.Range(0, scene.Bonds.Length / 2).Where(b => scene.Growth[2 * b] > 0.999f).ToList();
+            var old = Enumerable.Range(0, scene.Bonds.Length / 2).Where(b => scene.Growth[2 * b].length > 0.999f).ToList();
             var long_ = old.Where(b => scene.Offset(scene.Position[scene.Bonds[2 * b].atom], scene.Position[scene.Bonds[2 * b + 1].atom]).Length() > 1.4f).ToList();
             Assert.That(long_, Has.Count.LessThanOrEqualTo(old.Count / 10), $"step {scene.Step}: stretched bonds");
         }

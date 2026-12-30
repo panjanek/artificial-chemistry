@@ -19,6 +19,11 @@ namespace ChemLab;
 /// so that one load fetches everything the force calculation needs to know about a neighbour.
 /// </para>
 /// </summary>
+/// <param name="Rule">Index in <see cref="RuleSet.Rules"/>.</param>
+/// <param name="Atoms">The permanent numbers of the atoms with their states before and after, in the order of the engine's tables, not of the rule.</param>
+/// <param name="Before">Pairs of the atoms, by their place in the list, that were bonded before; the same for after.</param>
+public sealed record Reaction(long Step, int Rule, (int id, int element, int before, int after)[] Atoms, (int, int)[] Before, (int, int)[] After);
+
 public sealed unsafe partial class Engine : IDisposable
 {
     public const int MaxBonds = 8;
@@ -53,6 +58,8 @@ public sealed unsafe partial class Engine : IDisposable
     public long ReactionCount { get; private set; }
     /// <summary>How often each rule has fired.</summary>
     public long[] Fired { get; private set; }
+    /// <summary>If set, every reaction is added to this list.</summary>
+    public List<Reaction>? Log { get; set; }
     public IReadOnlyList<float> BoxSize => boxSize;
     /// <summary>Who descends from whom.</summary>
     public Family Family { get; private set; } = null!;

@@ -26,6 +26,8 @@ public sealed record View
     public float Glow { get; init; } = 0.5f;
     /// <summary>3D only: 1 removes everything nearer than the middle, to look into hollow things; 0 removes nothing.</summary>
     public float Cut { get; init; }
+    /// <summary>If there are lines around molecules: the permanent number of an atom whose molecule gets the brightest one.</summary>
+    public int? Marked { get; init; }
     /// <summary>3D only: draw the edges of the box.</summary>
     public bool Frame { get; init; } = true;
 
@@ -48,7 +50,7 @@ public sealed class Renderer
     const int Fine = 2, BandRows = 48;            // fine pixels per picture pixel along each axis; rows per band in fine pixels
     const float StickRadius = 0.17f, BallScale = 0.9f, ShadeReach = 0.8f, MaxShadePixels = 48;
     static readonly Vector3 Light = Vector3.Normalize(new(-0.5f, 0.62f, 0.75f)), Halfway = Vector3.Normalize(Light + Vector3.UnitZ);
-    static readonly Vector3 Backdrop = new(0.0045f, 0.0065f, 0.014f), FrameColor = new(0.05f, 0.07f, 0.11f);
+    static readonly Vector3 Backdrop = new(0.0045f, 0.0065f, 0.014f), FrameColor = new(0.05f, 0.07f, 0.11f), HotColor = new(1f, 0.85f, 0.55f);
     static readonly byte[] Gamma = Enumerable.Range(0, 4097).Select(i => (byte)Math.Round(255 * Math.Pow(i / 4096.0, 1 / 2.2))).ToArray();
 
     /// <summary>A ball or, if it has a length, a stick from (X, Y, Z) to (X, Y, Z) + (Dx, Dy, Dz). X, Y and radii in fine pixels, Z in atom diameters towards the viewer.</summary>
@@ -56,7 +58,8 @@ public sealed class Renderer
     {
         public float X, Y, Z, Dx, Dy, Dz, R, Thickness, Opacity;
         public Vector3 Color;
-        public bool IsStick;
+        /// <summary>Flat things are not lit: the area around a molecule, drawn behind it.</summary>
+        public bool IsStick, IsFlat;
     }
 
     sealed class BandBuffer
@@ -66,7 +69,7 @@ public sealed class Renderer
     }
 
     /// <summary>A soft spot that adds light: a background atom, or the flash of a new bond. X, Y and R in picture pixels.</summary>
-    readonly record struct Spot(float X, float Y, float Z, float R, Vector3 Light, bool IsFlash);
+    readonly record struct Spot(float X, float Y, float Z, float R, Vector3 Light, bool IsFlash, bool IsRing = false);
 
     readonly ThreadLocal<BandBuffer> buffers = new(() => new());
     readonly List<Shape> shapes = [];
@@ -158,19 +161,24 @@ public sealed class Renderer
             for (int k = 0; k < scene.Bonds.Length; k++)
             {
                 var (atom, toPartner) = scene.Bonds[k];
-                float growth = scene.Growth[k] * scene.Growth[k] * (3 - 2 * scene.Growth[k]);
+                var (growth, thickness, heat) = scene.Growth[k];
+                growth *= growth * (3 - 2 * growth);
                 var (at, size) = Place(atom);
                 foreach (var copy in Copies(at, 1))
                 {
                     float sharp = Sharpness(atom, copy), clear = Math.Max(solid[atom], 0.12f);
                     if (clear * sharp <= 0.02f) continue;
-                    float length = size * growth / 2, r = StickRadius * (0.5f + 0.5f * growth) * size;
+                    float length = size * growth / 2, r = StickRadius * (0.5f + 0.5f * growth) * thickness * size;
                     if (scene.Is3D) (length, r) = (length * sharp, r * Swell(clear, sharp));
-                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom]);
+                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), HotColor, Math.Min(1, heat)), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom]);
                 }
             }
             foreach (var (at, strength, color) in scene.Flashes)
                 foreach (var copy in Copies(scene.Offset(centre, at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength), true);
+
+            foreach (var (atom, at, size, strength) in scene.Rings)
+                foreach (var copy in Copies(scene.Offset(centre, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, HotColor * (0.6f * strength * Emphasis(atom)), true, true);
+            if (scene.Outline.Length > 0) AddOutlines(solid);
 
             // In 3D, molecules are kept in one piece and fade where they leave the box to come back on the other side.
             (Vector3 at, float size) Place(int i)
@@ -196,14 +204,46 @@ public sealed class Renderer
                 return x * x * (3 - 2 * x);
             }
 
-            void AddSpot(Vector3 at, float r, Vector3 color, bool isFlash)
+            float Emphasis(int atom) => view.Marked is not { } m || scene.Middle[m] == scene.Middle[atom] ? 1 : 0.35f;
+
+            // The area around a molecule is the same molecule with thicker atoms and bonds, and its edge is another one, thicker still, behind it.
+            void AddOutlines(float[] solid)
+            {
+                const float Gap = 0.3f;
+                float line = Math.Max(0.07f, 2.2f * Fine / scale);
+                for (int layer = 0; layer < 2; layer++)
+                {
+                    float more = Gap + (layer == 0 ? line : 0), behind = scene.Is3D ? 0.6f + 0.05f * (1 - layer) : 6 - layer;
+                    for (int i = 0; i < solid.Length; i++)
+                    {
+                        if (scene.Outline[i] == default || solid[i] < 0.05f) continue;
+                        var (at, size) = Place(i);
+                        foreach (var copy in Copies(at, 1.5f))
+                            if (Sharpness(i, copy) is > 0.05f and var sharp) Add(Shrink(i, copy, sharp), default, (scene.Radius[i] * BallScale + more) * size * sharp, Tone(i, layer), 1, scene.Whole[i], behind);
+                    }
+                    for (int k = 0; k < scene.Bonds.Length; k++)
+                    {
+                        var (atom, toPartner) = scene.Bonds[k];
+                        var (length, thickness, _) = scene.Growth[k];
+                        if (scene.Outline[atom] == default || solid[atom] < 0.05f || length < 0.05f) continue;
+                        var (at, size) = Place(atom);
+                        foreach (var copy in Copies(at, 1.5f))
+                            if (Sharpness(atom, copy) is > 0.05f and var sharp)
+                                Add(Shrink(atom, copy, sharp), toPartner * (0.53f * length * size * sharp), // a little more than half-way, so that no gap is left in the middle
+                                    ((scene.Radius[atom] * BallScale + Gap) * length * thickness + more - Gap) * size * sharp, Tone(atom, layer), 1, scene.Whole[atom], behind);
+                    }
+                }
+                Vector3 Tone(int atom, int layer) => Backdrop + scene.Outline[atom] * (solid[atom] * (layer == 0 ? 0.9f * Emphasis(atom) : 0.02f + 0.05f * Emphasis(atom)));
+            }
+
+            void AddSpot(Vector3 at, float r, Vector3 color, bool isFlash, bool isRing = false)
             {
                 var a = Vector3.Transform(at, turn);
                 if (distance > 0 && (a.Z > distance * 0.9f || view.Cut > 0 && a.Z > CutAt())) return;
                 float near = distance > 0 ? distance / (distance - a.Z) : 1, x = (width / 2f + a.X * scale * near) / Fine, y = (middle - a.Y * scale * near) / Fine;
                 if (fog > 0 && !isFlash) color *= MathF.Exp(-MathF.Abs(a.Z) / (0.35f * fog)); // so that the many layers of a deep box do not add up
                 r *= scale * near / Fine;
-                if (x > -r && x < width / Fine + r && y > -r && y < height / Fine + r) spots.Add(new(x, y, isFlash ? scene.Is3D ? a.Z + 1 : float.MaxValue : scene.Is3D ? a.Z : float.MinValue, r, color, isFlash));
+                if (x > -r && x < width / Fine + r && y > -r && y < height / Fine + r) spots.Add(new(x, y, isFlash ? scene.Is3D ? a.Z + 1 : float.MaxValue : scene.Is3D ? a.Z : float.MinValue, r, color, isFlash, isRing));
             }
         }
 
@@ -220,7 +260,7 @@ public sealed class Renderer
             if (sideX != 0 && sideY != 0) yield return at + new Vector3(sideX, sideY, 0);
         }
 
-        void Add(Vector3 at, Vector3 along, float r, Vector3 color, float opacity = 1, bool whole = false)
+        void Add(Vector3 at, Vector3 along, float r, Vector3 color, float opacity = 1, bool whole = false, float behind = 0)
         {
             var a = Vector3.Transform(at, turn);
             var b = Vector3.Transform(at + along, turn);
@@ -233,7 +273,8 @@ public sealed class Renderer
                 (nearA, nearB) = (distance / (distance - a.Z), distance / (distance - b.Z));
             }
             float x = width / 2f + a.X * scale * nearA, y = middle - a.Y * scale * nearA;
-            var shape = new Shape { X = x, Y = y, Z = a.Z, R = r * scale * nearA, Thickness = r, Color = color, Opacity = opacity, IsStick = along != default };
+            var shape = new Shape { X = x, Y = y, Z = a.Z, R = r * scale * nearA, Thickness = r, Color = color, Opacity = opacity, IsStick = along != default, IsFlat = behind > 0 };
+            if (shape.IsFlat) (shape.Z, shape.Thickness) = (a.Z - behind, 0);
             if (shape.IsStick) (shape.Dx, shape.Dy, shape.Dz) = (width / 2f + b.X * scale * nearB - x, middle - b.Y * scale * nearB - y, b.Z - a.Z);
             float right = Math.Max(x, x + shape.Dx) + shape.R, left = Math.Min(x, x + shape.Dx) - shape.R;
             if (right >= 0 && left <= width) shapes.Add(shape);
@@ -393,6 +434,12 @@ public sealed class Renderer
                     if (square >= 1) continue;
                     int p = (y * Fine - top) * width + x * Fine, free = 0; // how much of it nothing solid covers
                     for (int k = 0; k < Fine * Fine; k++) if (depth[p + k / Fine * width + k % Fine] <= spot.Z) free++;
+                    if (spot.IsRing)
+                    {
+                        float off = (MathF.Sqrt(square) - 0.8f) / 0.07f;
+                        line[x] += spot.Light * (MathF.Exp(-off * off) * free / (Fine * Fine));
+                        continue;
+                    }
                     if (spot.IsFlash) { line[x] += spot.Light * ((1 - square) * (1 - square) * (1 - square) * free / (Fine * Fine)); continue; }
                     float edge = Math.Min(1, (1 - MathF.Sqrt(square)) * spot.R * 0.8f);
                     line[x] += spot.Light * (edge * (0.4f + 0.6f * MathF.Sqrt(1 - square)) * free / (Fine * Fine));
@@ -444,6 +491,7 @@ public sealed class Renderer
             int p = (y - top) * width + x;
             float z = depth[p];
             if (z == float.NegativeInfinity) return behind;
+            if (list[shape[p]].IsFlat) return reach == 0 ? list[shape[p]].Color : Vector3.Lerp(list[shape[p]].Color, behind, 0.85f * Math.Clamp((reach * 0.75f - z) / (reach * 1.7f), 0, 1));
             float a = nx[p], b = ny[p], c = MathF.Sqrt(Math.Max(0, 1 - a * a - b * b));
             float open = 1 - Occlusion(x, y, p, z);
             float direct = Math.Max(0, a * Light.X + b * Light.Y + c * Light.Z), shine = Math.Max(0, a * Halfway.X + b * Halfway.Y + c * Halfway.Z);

@@ -41,15 +41,19 @@ public sealed class Scene
     internal readonly bool[] Whole = [];
     /// <summary>For each atom, the middle of its molecule.</summary>
     internal readonly Vector3[] Middle = [];
-    /// <summary>For each entry of <see cref="Bonds"/>: 1 for a complete bond, less while it forms or breaks.</summary>
-    internal readonly float[] Growth = [];
+    /// <summary>For each entry of <see cref="Bonds"/>: how much of its length there is (less than 1 while it forms or breaks), its thickness, and how much it glows because it is new.</summary>
+    internal readonly (float length, float thickness, float heat)[] Growth = [];
     internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
+    /// <summary>For each atom, the colour of the line around its molecule; black for none.</summary>
+    internal Vector3[] Outline { get; init; } = [];
+    /// <summary>Spreading rings around new bonds.</summary>
+    internal (int atom, Vector3 at, float size, float strength)[] Rings { get; init; } = [];
 
     /// <summary>The middle of the molecule that contains the atom with this permanent number.</summary>
     public Vector3 MiddleOf(int atom) => Middle[atom];
 
     internal Scene(long step, bool is3D, Vector3 box, string caption, Vector3[] position, Vector3[] middle, float[] radius, Vector3[] color,
-        float[] solid, bool[] whole, (int, Vector3)[] bonds, float[] growth, (Vector3, float, Vector3)[] flashes)
+        float[] solid, bool[] whole, (int, Vector3)[] bonds, (float, float, float)[] growth, (Vector3, float, Vector3)[] flashes)
     {
         (Step, Is3D, Box, Caption) = (step, is3D, box, caption);
         (Position, Middle, Radius, Color, Solid, Whole, Bonds, Growth, Flashes) = (position, middle, radius, color, solid, whole, bonds, growth, flashes);
@@ -127,7 +131,7 @@ public sealed class Scene
     }
 }
 
-static class Colors
+public static class Colors
 {
     public static readonly Vector3 Neutral = FromHex("#94a3b8");
 

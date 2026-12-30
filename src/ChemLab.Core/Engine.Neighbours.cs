@@ -77,7 +77,7 @@ public sealed unsafe partial class Engine
     {
         int pair = elementA * tableStride + elementB;
         float range = Recipe.Physics.Repulsion > 0 ? 1 : 0;
-        if (attractionStrength[pair] > 0) range = Math.Max(range, 1 + 1 / attractionInverseRange[pair]);
+        if (attractionStrength[pair] != 0) range = Math.Max(range, 1 + 1 / attractionInverseRange[pair]);
         return CanReactUnbonded(elementA, elementB) ? Math.Max(range, Recipe.Reactions.Radius) : range;
     }
 
