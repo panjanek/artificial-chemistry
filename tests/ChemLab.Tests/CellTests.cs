@@ -115,6 +115,32 @@ public class CellTests
         Assert.That(cells.Cells.Single().Area, Is.EqualTo(AreaOf(18) + AreaOf(14)).Within(0.5));
     }
 
+    [Test]
+    public void AWallThatLiesAcrossItselfStillClosesOffBothSides()
+    {
+        // A figure of eight with bonds of length 1, and a strand in either half. No atom is where its two parts cross.
+        const int size = 60, fine = 6000;
+        var line = Enumerable.Range(0, fine + 1).Select(k => new Vector2(2 * MathF.Sin(MathF.Tau * k / fine), MathF.Sin(2 * MathF.Tau * k / fine))).ToArray();
+        float whole = line.Zip(line.Skip(1), Vector2.Distance).Sum(), scale = size / whole, passed = 0;
+        var drawing = new Drawing();
+        for (int k = 0, at = 0; k < fine; k++, passed += Vector2.Distance(line[k - 1], line[k]))
+            if (passed * scale >= at + 0.5f && at < size) (_, at) = (drawing.Atom(0, 1, line[k].X * scale, line[k].Y * scale), at + 1);
+        for (int k = 0; k < size; k++) drawing.Bond(k, (k + 1) % size);
+        var found = drawing.Pair(1, 1, -8, 0).Pair(1, 1, 8, 0).Look(box: 60);
+        Assert.That(found.compartments.Select(c => (c.Wall.Length, c.Molecules)), Is.EqualTo(new[] { (30, 1), (30, 1) }));
+        Assert.That(found.compartments.Sum(c => c.Area), Is.EqualTo(16 * scale * scale / 3).Within(2));
+        Assert.That(found.cells.Cells, Has.Count.EqualTo(1), "it is one wall");
+    }
+
+    [Test]
+    public void AnOpenChainThatLiesAcrossItselfIsNoCell()
+    {
+        var drawing = new Drawing();
+        for (int k = 0; k < 40; k++) drawing.Atom(0, 1, 6 * MathF.Cos(MathF.Tau * k / 34) + 0.03f * k, 6 * MathF.Sin(MathF.Tau * k / 34) + 0.05f * k);
+        for (int k = 0; k < 39; k++) drawing.Bond(k, k + 1);
+        Assert.That(drawing.Look().compartments, Is.Empty);
+    }
+
     /// <summary>A lobe that has become too small to be a cell of its own still belongs to its cell, and connects its other parts.</summary>
     [Test]
     public void ASmallLobeIsPartOfItsCell()
@@ -296,6 +322,23 @@ public class CellTests
     }
 
     [Test]
+    public void TheCellOfTheColonyDividesAndStaysRound()
+    {
+        using var e = new Engine(Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "28-colony.json"),
+            ["space.size=[80,60]", "seed=1", "elements.M.count=1200", "elements.B.count=580", "elements.S.count=580", "elements.E.count=580", "elements.F.count=580", "elements.W.count=840", "elements.Z.count=1070",
+             "molecules=[{\"ring\":\"M1\",\"size\":50,\"at\":[40,30],\"inside\":[{\"structure\":\"E8-B1-S1-F1\",\"count\":10}]},{\"structure\":\"W1\",\"count\":400,\"outside\":true}]"]));
+        var cells = new CellRecord();
+        cells.Update(e, new MoleculeAnalysis(e));
+        while (e.Step < 80_000 && cells.Divisions == 0)
+        {
+            e.Run(2000);
+            cells.Update(e, new MoleculeAnalysis(e));
+        }
+        Assert.That(cells.Divisions, Is.EqualTo(1));
+        Assert.That(cells.Cells.Count(c => c.Molecules > 0), Is.EqualTo(2), "both have a genome");
+    }
+
+    [Test]
     public void TheNucleusStaysInItsCell()
     {
         using var e = new Engine(Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "16-nucleus.json")));
@@ -324,6 +367,25 @@ public class CellTests
         var outer = cells.Cells.Where(c => c.In == 0).ToList();
         Assert.That(outer.Select(c => (c.Wall, c.Molecules)), Is.EqualTo(new[] { (80, 1), (80, 1) }));
         foreach (var o in outer) Assert.That(cells.Cells.Where(c => c.In == o.Id).Select(c => (c.Wall, c.Contents)), Is.EqualTo(new[] { (20, "AA x3"), (20, "AA x3") }));
+    }
+
+    [Test]
+    public void RingsAndShellsCanHaveAPlace()
+    {
+        Vector3[] Middles(string text)
+        {
+            using var e = new Engine(Recipe.Parse(text), 1);
+            var all = Enumerable.Range(0, e.AtomCount).OrderBy(e.Id).Where(i => e.BondCount(i) > 0).Select(e.Position).ToArray();
+            return [.. all.Chunk(40).Select(c => c.Aggregate((p, q) => p + q) / c.Length)];
+        }
+        var rings = Middles("""{ "space": { "size": [60, 40] }, "elements": { "M": { } }, "molecules": [ { "ring": "M1", "size": 40, "at": [20, 12] }, { "ring": "M1", "size": 40, "at": [40, 25] } ] }""");
+        Assert.That((rings[0] - new Vector3(20, 12, 0)).Length(), Is.LessThan(0.5));
+        Assert.That((rings[1] - new Vector3(40, 25, 0)).Length(), Is.LessThan(0.5));
+        using var shell = new Engine(Recipe.Parse("""{ "space": { "dim": 3, "size": [50, 40, 40] }, "elements": { "H": { }, "T": { } }, "molecules": [ { "shell": "H0-T0-T0", "size": 1000, "at": [18, 20, 22] } ] }"""), 1);
+        var middle = Enumerable.Range(0, shell.AtomCount).Select(shell.Position).Aggregate((p, q) => p + q) / shell.AtomCount;
+        Assert.That((middle - new Vector3(18, 20, 22)).Length(), Is.LessThan(1));
+        foreach (string wrong in new[] { """{ "ring": "M1", "size": 40, "at": [20, 12, 3] }""", """{ "ring": "M1", "size": 40, "count": 2, "at": [20, 12] }""", """{ "structure": "M1-M1", "at": [20, 12] }""" })
+            Assert.That(() => Recipe.Parse($$"""{ "space": { "size": [60, 40] }, "elements": { "M": { } }, "molecules": [ {{wrong}} ] }"""), Throws.TypeOf<RecipeException>().With.Message.Contains("'at'"));
     }
 
     [TestCase(2)]
@@ -487,4 +549,14 @@ public class CellTests
     public void OnlyRingsHaveAnInside() => Assert.That(Assert.Throws<RecipeException>(() => Recipe.Parse("""
         { "elements": { "A": { } }, "molecules": [ { "ring": "A1", "size": 40, "inside": [ { "structure": "A1-A1", "inside": [ "A1-A1" ] } ] } ] }
         """))!.Message, Does.Contain("only a ring"));
+
+    [Test]
+    public void ABubbleThatOpensForAMomentStillCounts()
+    {
+        Cell At(int step, int id, int molecules = 3) => new(step, id, 0, 0, 900, 100, molecules, "", "1");
+        // Cell 1 is always there. Cell 2 is not closed at two of the steps, 3 is empty, and 4 is gone for a long time.
+        var record = Enumerable.Range(0, 20).SelectMany(k => new[] { At(k * 100, 1), At(k * 100, 3, 0) }
+            .Concat(k is 6 or 7 || k > 15 ? [] : [At(k * 100, 2)]).Concat(k is 2 or 18 ? [At(k * 100, 4)] : [])).ToList();
+        Assert.That(new long[] { 0, 200, 300, 650, 1550, 1600, 1800, 1900 }.Select(s => Bubbles.Alive(record, s)), Is.EqualTo(new[] { 2, 3, 2, 2, 2, 1, 2, 1 }));
+    }
 }

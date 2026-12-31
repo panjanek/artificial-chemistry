@@ -9,6 +9,8 @@ public sealed record View
     public int Height { get; init; } = 1080;
     /// <summary>The point in the middle of the picture; the middle of the box when absent.</summary>
     public Vector3? Centre { get; init; }
+    /// <summary>3D only: the edge of the box stays where it is if the camera looks at another point. Otherwise it moves along, so that the point is always in the middle of the box.</summary>
+    public bool FixedBox { get; init; }
     /// <summary>1 shows the whole box.</summary>
     public float Zoom { get; init; } = 1;
     /// <summary>Camera angles in degrees; 3D only.</summary>
@@ -26,6 +28,8 @@ public sealed record View
     public float Glow { get; init; } = 0.5f;
     /// <summary>3D only: 1 removes everything nearer than the middle, to look into hollow things; 0 removes nothing.</summary>
     public float Cut { get; init; }
+    /// <summary>3D only: background atoms are drawn only within this distance of the middle, measured along the line of sight, like a slice. 0 for all of them.</summary>
+    public float Layer { get; init; }
     /// <summary>If there are lines around molecules: the permanent number of an atom whose molecule gets the brightest one.</summary>
     public int? Marked { get; init; }
     /// <summary>3D only: draw the edges of the box.</summary>
@@ -174,6 +178,8 @@ public sealed class Renderer
         spots.Clear();
         var box = scene.Box;
         var centre = view.Centre ?? box / 2;
+        var moved = scene.Is3D && view.FixedBox ? box / 2 - centre : Vector3.Zero;
+        Vector3 From(Vector3 place) => scene.Offset(centre + moved, place) + moved;
         float scale, distance = 0, middle = height / 2f;
         var turn = Matrix4x4.Identity;
         if (scene.Is3D)
@@ -200,11 +206,11 @@ public sealed class Renderer
             if (shrink <= 0) continue;
             float r = scene.Radius[i] * BallScale * shrink;
             var color = scene.Color[i] * (scene.Unused[i] ? 0.35f : 1);
-            foreach (var at in Copies(scene.Offset(centre, scene.Position[i]), r)) Add(at, default, r, color);
+            foreach (var at in Copies(From(scene.Position[i]), r)) Add(at, default, r, color);
         }
         foreach (var (atom, toPartner) in scene.Bonds)
         {
-            var place = scene.Offset(centre, scene.Position[atom]);
+            var place = From(scene.Position[atom]);
             if (scene.Is3D && scene.Offset(default, place + toPartner) != place + toPartner) continue; // the partner is drawn at the opposite side of the box
             foreach (var at in Copies(place, StickRadius)) Add(at, toPartner / 2, StickRadius, Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f));
         }
@@ -219,8 +225,8 @@ public sealed class Renderer
                 foreach (var copy in Copies(at, 1))
                 {
                     float sharp = Sharpness(i, copy), clear = solid[i] * sharp;
-                    if (clear > 0.02f) Add(Shrink(i, copy, sharp), default, scene.Radius[i] * BallScale * Swell(solid[i], sharp) * size, scene.Color[i], Opacity(solid[i], sharp) * Math.Min(1, 2 * size), scene.Whole[i], 0, CutOf(i));
-                    if (clear < 0.98f && view.Faint > 0 && view.UnusedSize > 0) AddSpot(copy, scene.Radius[i] * BallScale * view.UnusedSize, scene.Color[i] * (view.Faint * (1 - clear) * size), false);
+                    if (clear > 0.02f) Add(Shrink(i, copy, sharp), default, scene.Radius[i] * BallScale * Swell(solid[i], sharp) * size, scene.Clear[i], Opacity(solid[i], sharp) * Math.Min(1, 2 * size), scene.Whole[i], 0, CutOf(i));
+                    if (clear < 0.98f && view.Faint > 0 && view.UnusedSize > 0 && !scene.Hidden[i]) AddSpot(copy, scene.Radius[i] * BallScale * view.UnusedSize, scene.Color[i] * (view.Faint * (1 - clear) * size), false);
                 }
             }
             for (int k = 0; k < scene.Bonds.Length; k++)
@@ -235,26 +241,26 @@ public sealed class Renderer
                     if (clear * sharp <= 0.02f) continue;
                     float length = size * growth / 2, r = StickRadius * (0.5f + 0.5f * growth) * thickness * size;
                     if (scene.Is3D) (length, r) = (length * sharp, r * Swell(clear, sharp));
-                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), heat < 0 ? BreakingColor : HotColor, Math.Min(1, Math.Abs(heat))), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom], 0, CutOf(atom));
+                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Clear[atom], Colors.Neutral, 0.25f), heat < 0 ? BreakingColor : HotColor, Math.Min(1, Math.Abs(heat))), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom], 0, CutOf(atom));
                 }
             }
             foreach (var (at, strength, color) in scene.Flashes)
-                foreach (var copy in Copies(scene.Offset(centre, at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength), true);
+                foreach (var copy in Copies(From(at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength), true);
 
             foreach (var (atom, at, size, strength, color) in scene.Rings)
-                foreach (var copy in Copies(scene.Offset(centre, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, color * (0.6f * strength * Emphasis(atom)), true, true);
+                foreach (var copy in Copies(From(at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, color * (0.6f * strength * Emphasis(atom)), true, true);
             if (scene.Outline.Length > 0) AddOutlines(solid);
 
             // A bubble is cut through its own middle, wherever that is.
-            float CutOf(int atom) => view.Cut > 0 && scene.Bubble?[atom] is { } bubble ? Vector3.Transform(scene.Offset(centre, bubble), turn).Z : 0;
+            float CutOf(int atom) => view.Cut > 0 && scene.Bubble?[atom] is { } bubble ? Vector3.Transform(From(bubble), turn).Z : 0;
 
             // In 3D, molecules and whole bubbles are kept in one piece and fade where they leave the box to come back on the other side.
             (Vector3 at, float size) Place(int i)
             {
-                if (!scene.Is3D) return (scene.Offset(centre, scene.Position[i]), 1);
+                if (!scene.Is3D) return (From(scene.Position[i]), 1);
                 var whole = scene.Bubble?[i] ?? scene.Middle[i];
-                var middle = scene.Offset(centre, whole);
-                var share = Vector3.Abs(middle) * 2 / box;
+                var middle = From(whole);
+                var share = Vector3.Abs(middle - moved) * 2 / box;
                 float size = Math.Clamp((1 - Math.Max(share.X, Math.Max(share.Y, share.Z))) / 0.08f, 0, 1);
                 return (middle + size * (scene.Bubble?[i] is null ? scene.Position[i] - whole : scene.Offset(whole, scene.Position[i])), size);
             }
@@ -262,13 +268,13 @@ public sealed class Renderer
             // Something half visible still hides what is behind it. Therefore, things in 3D appear and disappear mainly by their size.
             float Swell(float solid, float sharp) => scene.Is3D ? MathF.Sqrt(solid) * sharp : 0.6f + 0.4f * solid * sharp;
             float Opacity(float solid, float sharp) => scene.Is3D ? 0.4f + 0.6f * solid : solid * sharp;
-            Vector3 Shrink(int atom, Vector3 at, float sharp) => scene.Is3D && sharp < 1 ? Vector3.Lerp(scene.Offset(centre, scene.Middle[atom]), at, sharp) : at;
+            Vector3 Shrink(int atom, Vector3 at, float sharp) => scene.Is3D && sharp < 1 ? Vector3.Lerp(From(scene.Middle[atom]), at, sharp) : at;
 
             // A whole molecule is either in focus or not.
             float Sharpness(int atom, Vector3 at)
             {
                 if (view.Focus == 0) return 1;
-                if (atom >= 0) at = scene.Is3D ? scene.Offset(centre, scene.Middle[atom]) : at - scene.Offset(scene.Middle[atom], scene.Position[atom]);
+                if (atom >= 0) at = scene.Is3D ? From(scene.Middle[atom]) : at - scene.Offset(scene.Middle[atom], scene.Position[atom]);
                 float x = Math.Clamp(3 - 2 * at.Length() / view.Focus, 0, 1); // fades between 1 and 1.5 times the limit
                 return x * x * (3 - 2 * x);
             }
@@ -318,7 +324,13 @@ public sealed class Renderer
                 var a = Vector3.Transform(at, turn);
                 if (distance > 0 && (a.Z > distance * 0.9f || view.Cut > 0 && a.Z > CutAt())) return;
                 float near = distance > 0 ? distance / (distance - a.Z) : 1, x = (width / 2f + a.X * scale * near) / Fine, y = (middle - a.Y * scale * near) / Fine;
-                if (fog > 0 && !isFlash) color *= MathF.Exp(-MathF.Abs(a.Z) / (0.35f * fog)); // so that the many layers of a deep box do not add up
+                if (view.Layer > 0 && fog > 0 && !isFlash)
+                {
+                    float share = Math.Clamp(2 - 2 * MathF.Abs(a.Z) / view.Layer, 0, 1);
+                    if (share == 0) return;
+                    color *= share * share * (3 - 2 * share);
+                }
+                else if (fog > 0 && !isFlash) color *= MathF.Exp(-MathF.Abs(a.Z) / (0.35f * fog)); // so that the many layers of a deep box do not add up
                 r *= scale * near / Fine;
                 if (x > -r && x < width / Fine + r && y > -r && y < height / Fine + r) spots.Add(new(x, y, isFlash ? scene.Is3D ? a.Z + 1 : float.MaxValue : scene.Is3D ? a.Z : float.MinValue, r, color, isFlash, isRing));
             }
@@ -366,7 +378,7 @@ public sealed class Renderer
                     var from = new Vector3((corner & 1) - 0.5f, (corner >> 1 & 1) - 0.5f, (corner >> 2 & 1) - 0.5f) * box;
                     var along = new Vector3(axis == 0 ? box.X : 0, axis == 1 ? box.Y : 0, axis == 2 ? box.Z : 0);
                     const int parts = 16; // short pieces follow the perspective better
-                    for (int k = 0; k < parts; k++) Add(from + along * k / parts, along / parts, 0.0012f * box.Length(), FrameColor, visible);
+                    for (int k = 0; k < parts; k++) Add(moved + from + along * k / parts, along / parts, 0.0012f * box.Length(), FrameColor, visible);
                 }
         }
     }

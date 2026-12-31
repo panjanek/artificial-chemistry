@@ -44,6 +44,10 @@ public sealed class Scene
     /// <summary>For each entry of <see cref="Bonds"/>: how much of its length there is (less than 1 while it forms or breaks), its thickness, and how much it glows: above 0 because it is new, below 0 because it breaks.</summary>
     internal readonly (float length, float thickness, float heat)[] Growth = [];
     internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
+    /// <summary>Atoms that are never drawn as loose ones in the background.</summary>
+    internal bool[] Hidden { get; init; } = [];
+    /// <summary>For each atom, its colour where it is shown clearly; <see cref="Color"/> is the one it has in the background.</summary>
+    internal Vector3[] Clear { get; init; } = [];
     /// <summary>For each atom, the colour of the line around its molecule; black for none.</summary>
     internal Vector3[] Outline { get; init; } = [];
     /// <summary>In 3D, for each atom of a bubble or in it, the middle of this bubble. It is cut open there, and it stays in one piece at the edge of the box. Null without bubbles.</summary>
@@ -152,6 +156,18 @@ public static class Colors
     }
 
     static float ToLinear(int value) => MathF.Pow(value / 255f, 2.2f);
+
+    /// <summary>The same hue with stronger colour: further from grey, and a little brighter. White and grey stay what they are.</summary>
+    public static Vector3 Vivid(Vector3 light, float strength)
+    {
+        if (strength == 1) return light;
+        float most = Math.Max(light.X, Math.Max(light.Y, light.Z)), least = Math.Min(light.X, Math.Min(light.Y, light.Z));
+        if (most <= 0) return light;
+        float purity = (most - least) / most, wanted = 1 - MathF.Pow(1 - purity, strength); // 0 for grey, 1 for a pure colour
+        if (purity < 1e-4f) return light;
+        float bright = most * (1 + 0.25f * (strength - 1) * purity);
+        return Vector3.Max(Vector3.Zero, new Vector3(bright) - (new Vector3(most) - light) * (wanted / purity * bright / most));
+    }
 
     public static int Hash(string text)
     {

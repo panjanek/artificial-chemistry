@@ -19,7 +19,8 @@ public sealed record Compartment(int[] Wall, Vector2[] Outline, double Area, int
 /// <summary>
 /// Finds closed compartments in 2D by geometry alone, without knowing which atoms are meant to be a membrane. The bonds of a
 /// molecule divide the plane into regions. Walking along the bonds and always turning left as sharply as possible goes once
-/// around each of them. A torn membrane encloses nothing, and one that is pinched in the middle encloses two regions.
+/// around each of them. A torn membrane encloses nothing, and one that is pinched in the middle encloses two regions. Where
+/// two parts of a membrane lie across each other, the place where they cross is a corner as well.
 /// </summary>
 public static class Compartments
 {
@@ -45,11 +46,14 @@ public static class Compartments
         var around = new int[n][];
         for (int i = 0; i < n; i++)
             around[i] = size[analysis.MoleculeOf[i]] < SmallestWall ? [] : [.. Enumerable.Range(0, engine.BondCount(i)).Select(k => engine.Bond(i, k)).OrderBy(j => Angle(engine.Offset(i, j)))];
+        var crossings = AddCrossings(engine, byId, ref around);
+        Vector2 Way(int from, int to) => from < n && to < n ? Flat(engine.Offset(from, to)) : Shortest(PlaceOf(to) - PlaceOf(from), engine);
+        Vector2 PlaceOf(int corner) => corner < n ? Flat(engine.Position(corner)) : crossings[corner - n];
         var passed = new HashSet<(int from, int to)>();
         var path = new List<int>();
         var outline = new List<Vector2>();
         foreach (int start in byId)
-            foreach (int second in around[start].OrderBy(engine.Id))
+            foreach (int second in around[start].OrderBy(k => k < n ? engine.Id(k) : (long)int.MaxValue + k))
             {
                 if (passed.Contains((start, second))) continue;
                 path.Clear();
@@ -60,7 +64,7 @@ public static class Compartments
                 {
                     path.Add(from);
                     outline.Add(at);
-                    var next = at + Flat(engine.Offset(from, to));
+                    var next = at + Way(from, to);
                     twiceArea += (double)(at.X - outline[0].X) * (next.Y - outline[0].Y) - (double)(next.X - outline[0].X) * (at.Y - outline[0].Y);
                     at = next;
                     var bonds = around[to];
@@ -69,13 +73,13 @@ public static class Compartments
                 // The way around the outside of a molecule has a negative area, and one that crosses the whole box does not close.
                 if (twiceArea <= 0 || Vector2.Distance(at, outline[0]) > 0.1f) continue;
                 var loop = WithoutDeadEnds(path);
-                int[] wall = [.. loop.Select(k => path[k]).Distinct()];
+                int[] wall = [.. loop.Select(k => path[k]).Where(k => k < n).Distinct()];
                 if (wall.Length >= SmallestPart) loops.Add((wall, [.. loop.Select(k => outline[k])], twiceArea / 2));
             }
         var count = loops.Where(l => l.wall.Length >= SmallestWall).Select(l => analysis.MoleculeOf[l.wall[0]]).ToHashSet();
         var taken = new HashSet<int>();
         foreach (var (wall, line, area) in loops.Where(l => count.Contains(analysis.MoleculeOf[l.wall[0]])))
-            found.Add(new Compartment(wall, line, area, wall.Select(engine.Id).Order().First(taken.Add)));
+            if (wall.Select(engine.Id).Order().Where(taken.Add).Take(1).ToArray() is [int own]) found.Add(new Compartment(wall, line, area, own));
         if (found.Count == 0) return found;
 
         var box = new Vector2(engine.BoxSize[0], engine.BoxSize[1]);
@@ -98,6 +102,82 @@ public static class Compartments
         }
         return found;
     }
+
+    /// <summary>
+    /// Makes a corner of every place where two bonds of the same molecule cross, and returns these places. Without them, the
+    /// walk along a membrane would get from the inside to the outside there. Only bonds that belong to a loop count: a chain
+    /// that lies across itself closes nothing off.
+    /// </summary>
+    static List<Vector2> AddCrossings(Engine engine, int[] byId, ref int[][] around)
+    {
+        var places = new List<Vector2>();
+        int n = around.Length;
+        var degree = around.Select(a => a.Length).ToArray();
+        var ends = new Stack<int>(Enumerable.Range(0, n).Where(i => degree[i] == 1));
+        while (ends.TryPop(out int i))
+        {
+            degree[i] = 0;
+            foreach (int j in around[i]) if (degree[j] > 0 && --degree[j] == 1) ends.Push(j);
+        }
+        var bonds = new List<(int a, int b, Vector2 at, Vector2 way)>();
+        foreach (int i in byId)
+            if (degree[i] > 1)
+                foreach (int j in around[i].Where(j => degree[j] > 1 && engine.Id(j) > engine.Id(i)).OrderBy(engine.Id))
+                    bonds.Add((i, j, Flat(engine.Position(i)), Flat(engine.Offset(i, j))));
+        if (bonds.Count < 2) return places;
+
+        // Bonds that cross have their middles no further apart than the longest bond is long.
+        float reach = bonds.Max(b => b.way.Length());
+        (int x, int y) tiles = (Math.Max(1, (int)(engine.BoxSize[0] / reach)), Math.Max(1, (int)(engine.BoxSize[1] / reach)));
+        (int x, int y) TileOf((int a, int b, Vector2 at, Vector2 way) bond)
+        {
+            var middle = bond.at + bond.way / 2;
+            return (Wrap((int)MathF.Floor(middle.X / engine.BoxSize[0] * tiles.x), tiles.x), Wrap((int)MathF.Floor(middle.Y / engine.BoxSize[1] * tiles.y), tiles.y));
+        }
+        static int Wrap(int k, int count) => (k % count + count) % count;
+        var inTile = new Dictionary<(int, int), List<int>>();
+        var on = new Dictionary<int, List<(float along, int corner)>>();
+        for (int k = 0; k < bonds.Count; k++)
+        {
+            var bond = bonds[k];
+            var (x, y) = TileOf(bond);
+            var near = new SortedSet<int>();
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (inTile.TryGetValue((Wrap(x + dx, tiles.x), Wrap(y + dy, tiles.y)), out var there)) near.UnionWith(there);
+            foreach (int other in near)
+            {
+                var second = bonds[other];
+                if (second.a == bond.a || second.a == bond.b || second.b == bond.a || second.b == bond.b) continue;
+                var between = Shortest(second.at - bond.at, engine);
+                float turn = Cross(bond.way, second.way);
+                if (turn == 0) continue;
+                float along = Cross(between, second.way) / turn, alongSecond = Cross(between, bond.way) / turn;
+                if (along is <= 0 or >= 1 || alongSecond is <= 0 or >= 1) continue;
+                int corner = n + places.Count;
+                places.Add(bond.at + along * bond.way);
+                foreach (var (b, t) in new[] { (k, along), (other, alongSecond) }) (on.TryGetValue(b, out var list) ? list : on[b] = []).Add((t, corner));
+            }
+            (inTile.TryGetValue((x, y), out var tile) ? tile : inTile[(x, y)] = []).Add(k);
+        }
+        if (places.Count == 0) return places;
+        var corners = Enumerable.Range(0, places.Count).Select(_ => new List<(int to, float angle)>()).ToArray();
+        around = [.. around.Select(a => a.ToArray()), .. corners.Select(_ => Array.Empty<int>())];
+        foreach (var (k, list) in on.OrderBy(p => p.Key))
+        {
+            var (a, b, _, way) = bonds[k];
+            int[] path = [a, .. list.OrderBy(c => c.along).Select(c => c.corner), b];
+            around[a][Array.IndexOf(around[a], b)] = path[1];
+            around[b][Array.IndexOf(around[b], a)] = path[^2];
+            float there = MathF.Atan2(way.Y, way.X), back = MathF.Atan2(-way.Y, -way.X);
+            for (int c = 1; c < path.Length - 1; c++) corners[path[c] - n].AddRange([(path[c - 1], back), (path[c + 1], there)]);
+        }
+        for (int c = 0; c < corners.Length; c++) around[n + c] = [.. corners[c].OrderBy(e => e.angle).Select(e => e.to)];
+        return places;
+    }
+
+    static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+    static Vector2 Shortest(Vector2 way, Engine engine) => new(way.X - engine.BoxSize[0] * MathF.Round(way.X / engine.BoxSize[0]), way.Y - engine.BoxSize[1] * MathF.Round(way.Y / engine.BoxSize[1]));
 
     /// <summary>The places in a closed path that remain if it does not walk along chains to their end and back.</summary>
     static List<int> WithoutDeadEnds(List<int> path)

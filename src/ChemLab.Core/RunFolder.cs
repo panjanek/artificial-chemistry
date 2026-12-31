@@ -141,7 +141,7 @@ public sealed class RunFolder
                 if (snapshot > before)
                 {
                     long? expected = null;
-                    if (engine is not null && snapshot == step) // no detour, so take the chance to compare
+                    if (engine is not null && snapshot == step && deviation is not null) // no detour, so take the chance to compare
                     {
                         engine.Run(step - engine.Step);
                         expected = engine.ReactionCount;

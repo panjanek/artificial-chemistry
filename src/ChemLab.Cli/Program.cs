@@ -114,6 +114,7 @@ const string Help = """
       --text "2-7 <text>"  a caption from second 2 to 7, or "@1200+5 <text>": for 5 seconds from step 1200;
                            can be repeated; [#a3e635]words[/] are coloured
       --no-box             3D: no lines along the edges of the box
+      --fixed-box          3D: with --follow, the edge of the box stays where it is and only the camera moves
       --fade <s>           from and to black (default: 0)
       --fps <n>            pictures per second (default: 30)
       --quality <n>        lower is better and larger (default: 20)
@@ -223,7 +224,7 @@ static void Print(RunFolder folder, Summary s)
 sealed class Options
 {
     /// <summary>Options without a value.</summary>
-    public static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "controls", "no-growth", "random"];
+    public static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "fixed-box", "snapshots", "controls", "no-growth", "random"];
     readonly List<(string name, string value)> options = [];
     readonly string? target;
     public string Command { get; }

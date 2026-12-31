@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Section 23 has natural selection between cells: strands that do nothing for their cell win inside it, and lose with it. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Section 23 has natural selection between cells: strands that do nothing for their cell win inside it, and lose with it. Section 24 explains why the cells stopped dividing, and has colonies of cells in 2D and 3D. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -1157,3 +1157,111 @@ This repeats the second test with its control and the cells that cannot divide, 
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/27-cheaters.json --seeds 8 --no-growth --variant "every strand makes wall: rules.12=F1 + M0 -> F1 + M12 @0.005" --variant "no division: rules.16=off"
 ```
+
+## 24. Why the cells stopped dividing, and colonies
+
+In film 4, the number of cells stopped at three, and the number of strands stayed about the same. The question was whether these belong together. They do: the strands were alive, but most of them were waiting. Section 20 had suspected a lack of food. That was one of several causes, and not the first one.
+
+![One cell becomes a colony](media/colony.png)
+
+*[Recipe 28](../recipes/28-colony.json), seed 1. Every cell that has come off gets its own colour. Cells of the same colour are still joined. Grey: walls without strands.*
+
+### What the strands were waiting for
+
+I looked at the states of the atoms in cells that had stopped, and changed one rule at a time.
+
+| What was in the way | What helped |
+|---|---|
+| **A copy got stuck.** A loose atom that a strand had caught on the wrong side was held for about 5,000 steps | It is let go sooner (0.01 instead of 0.001 per round). Without this, the number of strands stood still |
+| **Food did not get in fast enough.** There were seven to eight times fewer loose atoms per area inside than outside, because cells are crowded (1.49 atoms per area, outside 1.14) | 45% more food in the space, and less filler. Growth was about three times as fast |
+| **The wall was too long.** Cells had more wall than they needed, and folded | The wall wears out everywhere on the outside, and takes in new atoms only where it is stretched. A cell can only have as much wall as its genome keeps up, so it stays round |
+| **Joints did not notice the genome** in a wall that is stretched, so that walls joined but were not cut | A mark may also arrive at the next atom of the wall |
+
+After that the strands multiplied, and the opposite problem appeared: the cells did not divide often enough, and one of them became a giant. A thread could hold on to a wall when it was only 20 blocks long, and so it cut off small pieces with two or three strands, which starved. In a large cell, on the other hand, threads gave up long before they had crossed it. What a cell needs is a sense of its own size. It now has one, although no rule measures anything:
+
+- **Threads are stiff and grow forwards**, instead of curling up.
+- **A thread holds on only if it meets the wall head-on**, and when it has at least 25 blocks. In a small cell there is no room for that.
+- **A short thread soon gives up, a long one hardly ever does** (0.001 and 0.0002 per round). So a small cell grows first, and a large one gets divided.
+
+Each step alone made something else worse. For example, threads that hold on at 30 blocks but grow slowly led to one giant with 149 strands and no division.
+
+### Result
+
+Both recipes in the same space of 240 by 135, with one cell at the start, after 230,000 steps. In brackets: cells that can be told apart but are still joined to another one.
+
+| Seed | Rules of recipe 24: cells | Strands | Recipe 28: cells | Strands |
+|---|---|---|---|---|
+| 1 | 1 (+1) | 15 | **10 (+5)** | 134 |
+| 2 | 1 | 14 | **6 (+3)** | 99 |
+| 3 | 2 (+1) | 19 | **7 (+1)** | 124 |
+
+With seed 1, there are 14 cells after 270,000 steps, and four more that are still joined. They hold 176 strands, and the largest wall has 77 atoms. Most cells are close to circles: a roundness of 1 is a circle of bonds that touch each other, and the mean is 1.1 to 1.2, because the walls are slightly stretched.
+
+The film shows seed 1, the best of the three.
+
+### Two mistakes that looked like physics
+
+- **Cells vanished that were still there.** The program finds cells by walking around the areas that bonds enclose. Where a wall lay across itself, this failed, and an intact cell was missing from the count and lost its colour. Now a crossing counts as a corner.
+- **A thread dissolved a whole wall.** I had let threads count their length with the states 1 to 10. But in the rules for copying, `x10` means "falls apart" for every element, and this spread through the thread into the wall. States that are free for one element can have a meaning in a general rule.
+
+### Selection between round cells
+
+[Recipe 29](../recipes/29-round-cheaters.json) repeats section 23 with these cells: strands with a B make wall and pressure, those without do nothing for their cell and are copied faster. Six cells start with different shares.
+
+![Selection between round cells](media/round-cheaters.png)
+
+*Blue: strands with B. Orange: strands without. The colour of a cell shows its mixture.*
+
+| Seed | Share of strands with B: start, 50,000, 100,000, 250,000 steps | Selection between cells | Inside cells |
+|---|---|---|---|
+| 1 (film 10) | 56, 45, 63, **83%** | +42 | -15 |
+| 2 | 56, 50, 52, **71%** | +38 | -23 |
+| 3 | 56, 41, 50, **55%** | +22 | -24 |
+| 1, B of no use | 56, 28, 25, **20%** | -9 | -27 |
+| 2, B of no use | 56, 28, 13, **4%** | -30 | -22 |
+| 3, B of no use | 56, 32, 26, **16%** | -19 | -21 |
+
+The last two columns are percentage points, as in section 23. In the control, every strand makes wall and pressure, with or without a B. Inside the cells, the shorter strands win in all six runs. Between the cells, strands with a B win only where the B does something.
+
+Two things are clearer than in section 23. The cells are round and stay apart, so that one can see which one lives. And the outcome comes sooner, within 250,000 steps instead of 1.5 million, because the cells start with different shares, and because their walls wear out.
+
+### The same question in 3D
+
+In film 9, too, the number of cells stopped at three or four. I looked for the brakes in the same way, mostly with one or two runs per variant, so the numbers are only a guide.
+
+- **Strands were waiting here as well.** 38 of 41 strands stood still, although there was enough food, because a copy starts so rarely (0.0016 per round). With 0.005 to 0.01, the strands multiply two to three times as fast.
+- **But the wall does not follow.** After 18,000 steps, a cell with 38 strands had 5,898 wall molecules, and one with 89 strands 6,386. So more strands alone do not make more cells. The wall takes in material at a pace that depends mostly on its own size, and on the food around it.
+- **Daughters hung together for a long time.** The ring gets shorter so slowly that it was still around the neck 10,000 steps after the insides had separated. In between, the neck opened again now and then, and two cells were one. A ring that is much faster from the start is worse: it pinches off small buds, most of them without strands. What helps is a ring that is slow at first and fast when it is small, and whose last blocks also take apart the wall in the neck.
+- **Several threads get in each other's way.** A thread that runs into another one falls apart. Of large cells with 4,000 wall molecules and more food, none had divided after 14,000 steps in two runs, although their threads were up to 142 blocks long. With five times fewer starts, the ring closed in both runs, and one of the cells divided into halves with 55 and 49 strands within 16,000 steps.
+- **Blocks of a thread must not age too quickly.** An end can only tie onto old blocks, which keeps a thread from closing in a small loop at its own tip. With three times faster ageing, six of eight daughters were small buds with one to eight strands. With slow ageing, five of eleven got 10 to 15.
+- **The cut must not be too short.** After the ring has cut the neck, its last three blocks go on taking wall molecules apart for about 2,500 steps. That looked harmful, because cells sometimes grew together again soon after. But with a five times shorter time there were 10 to 12 cells between steps 19,000 and 21,750, instead of 12 to 14.
+- **Walls that repel each other leak.** I tried this to keep neighbours apart. But the repulsion also acts within each wall.
+- **Daughters do not drift apart.** A cell has about 8,000 atoms and moved only 0.4 to 0.9 atom diameters in 10,000 steps. So a family from one cell becomes a clump, and the next ring can cut into the wall of a neighbour. Then the two holes probably grow together, because cells often merged soon after a cut. This is why [recipe 30](../recipes/30-family-3d.json) starts with nine cells in a larger space.
+
+Nine cells in a space of 130 by 80 by 80, with 658,000 atoms. Each row is one run with the same start:
+
+| A thread starts (per round) | Blocks age (per round) | Cells after 14,250 steps | After 23,500 | Most, up to step |
+|---|---|---|---|---|
+| 0.05 | 0.001 | 13 | 12 | 13, up to 23,500 |
+| 0.01 | 0.003 | 9 | 13 | 15, up to 27,250 |
+| **0.01** | **0.001** | 10 | 14 | **18**, up to 32,750 |
+
+![Eighteen cells in 3D](media/family-3d.png)
+
+*Recipe 30 near step 26,700. Every cell has its own colour. Grey: a wall that has been open for a longer time. Red: threads.*
+
+The last row is recipe 30, and the end of film 9. From step 25,500 to 28,250 there are 18 cells if one counts those that open for a moment (up to 1,250 steps). After that some grow together again, and by step 32,750 there are 16. So this is not yet a population that keeps growing. What is missing in 3D is what recipe 28 has in 2D: a wall that wears out, so that a cell cannot get larger than its genome allows. The cells here only get larger, up to 6,500 wall molecules, and the larger they are, the longer a thread has to be.
+
+### What to keep in mind
+
+- **Designed:** the threads, their patience, and the wear of the wall. **Not designed:** when a cell divides, where, and who gets how many strands.
+- **The balance is delicate.** Growth and division must have about the same pace. With threads that start a little less often (0.0002 instead of 0.0003), one cell in seed 1 became more than twice as large as the others.
+- **Not every daughter lives.** Cells that get only one or two strands often lose them, and their empty walls shrink.
+- **Food runs out in the end.** The space holds a fixed number of atoms, so a colony cannot grow forever.
+
+### New in the program
+
+- Shots have more options: `vivid` for stronger colours of molecules, `loose` and `layer` for the loose atoms near a wall, `counter` for numbers without a diagram, `snapshots` for very large runs, and `fill "M=mix"` for cells that show the mixture of their strands. The box with the reactions is half as large.
+- `"at"` places a ring or a shell.
+- `fixed-box` lets the camera look at a point away from the middle of a 3D box. Before, the edge of the box moved along with the camera, and cells on it were drawn as tiny balls. In 3D, cells keep their colour when they open or join for a moment, and walls that stay open turn grey.
+- 361 automatic tests.

@@ -9,6 +9,10 @@ public sealed record Look
     public ColorBy ColorBy { get; init; }
     /// <summary>Colours of elements that differ from the recipe.</summary>
     public IReadOnlyDictionary<string, string> Elements { get; init; } = new Dictionary<string, string>();
+    /// <summary>Colours that elements have only in molecules, instead of the usual ones.</summary>
+    public IReadOnlyDictionary<string, string> Bonded { get; init; } = new Dictionary<string, string>();
+    /// <summary>How much stronger the colours of clearly visible atoms are; 1 leaves them as they are. Loose atoms in the background keep their colours.</summary>
+    public double Vivid { get; init; } = 1;
     /// <summary>Molecules that contain the element get one colour as a whole; the first entry that fits counts. The colour "own" is a different one for each molecule.</summary>
     public IReadOnlyList<(string element, string color)> Paint { get; init; } = [];
     /// <summary>Molecules that contain the element get a line around them in this colour; the first entry that fits counts, and "own" is as for <see cref="Paint"/>.</summary>
@@ -16,6 +20,7 @@ public sealed record Look
     /// <summary>
     /// The inside of closed cells whose wall contains the element is filled softly with this colour; "own" as before. Cells without any
     /// molecule inside are then grey instead of having a colour of their own. In 3D, the walls of bubbles get the colour instead.
+    /// The colour "mix" is that of the lines around the molecules inside, each by its share: it shows what a cell contains.
     /// </summary>
     public IReadOnlyList<(string element, string color)> Fill { get; init; } = [];
     /// <summary>For the colour "own": the numbers of the cells at the beginning, by an atom of the wall. A cell then has the same colour in every shot of a run.</summary>
@@ -33,6 +38,8 @@ public sealed record Look
     public double PicturesPerSecond { get; init; } = 30;
     /// <summary>"4+" for molecules with at least 4 atoms, names and patterns such as EABF or E*F, or free atoms in a certain state such as E20. Everything else is background.</summary>
     public IReadOnlyList<string> Highlight { get; init; } = ["2+"];
+    /// <summary>Elements whose loose atoms are drawn in the background; empty for all.</summary>
+    public IReadOnlyList<string> Loose { get; init; } = [];
     /// <summary>Elements that a cut removes; empty for all. A cut can open a wall and leave what is inside.</summary>
     public IReadOnlyList<string> Open { get; init; } = [];
     /// <summary>Movements are averaged over about twice this many pictures.</summary>
@@ -59,9 +66,9 @@ public sealed class Motion(Look look, Recipe recipe)
     /// For each bond, by how many boxes the paths of its atoms are apart. When atoms were far from each other shortly before, this is
     /// the only way to know on which side of the box they will meet.
     /// </param>
-    sealed record Topology(long Step, string Caption, (int a, int b)[] Bonds, Vector3[] Turns, float[] Solid, Vector3[] Color, Vector3[] Outline, (int[] wall, Vector3 color)[] Areas, Skins? Skins);
-    /// <summary>For each atom the bubble to which it belongs, or -1, and for each bubble its colour, if it has one.</summary>
-    sealed record Skins(long Step, int[] BubbleOf, Vector3?[] Color, bool[] IsWall);
+    sealed record Topology(long Step, string Caption, (int a, int b)[] Bonds, Vector3[] Turns, float[] Solid, Vector3[] Color, Vector3[] Clear, Vector3[] Outline, (int[] wall, Vector3 color)[] Areas, Skins? Skins);
+    /// <summary>For each atom the bubble to which it belongs, or -1, and the colour that it has as a part of a wall, if any.</summary>
+    sealed record Skins(long Step, int Bubbles, int[] BubbleOf, bool[] IsWall, Vector3?[] Color);
 
     /// <summary>A bond that breaks, and the atoms on both sides if nothing else connects them.</summary>
     sealed class Parting(int a, int b, int picture, float strength, float clear, int[] sideA, int[] sideB)
@@ -83,12 +90,14 @@ public sealed class Motion(Look look, Recipe recipe)
     readonly List<(int a, int b, int picture, float strength, bool formed)> flashes = [];
     /// <summary>Free atoms that get their first bond, or several at once.</summary>
     readonly List<(int atom, int[] partners, int picture, float strength)> arrivals = [];
+    readonly List<(int a, int b, int picture, float strength)> meetings = [];
     readonly Dictionary<(int atom, int picture), (float angle, float hold)> rooms = [];
     readonly List<Parting> partings = [];
     readonly HashSet<(int element, int state)> free = [.. look.Highlight.Select(h => Regex.Match(h, @"^([A-Z][a-z]*)(\d+)$")).Where(m => m.Success)
         .Select(m => (recipe.Elements.Keys.ToList().IndexOf(m.Groups[1].Value), int.Parse(m.Groups[2].Value)))];
     readonly (Regex? name, int atoms)[] highlight = [.. look.Highlight.Where(h => !Regex.IsMatch(h, @"^[A-Z][a-z]*\d+$")).Select(h => Regex.Match(h, @"^(\d+)\+$") is { Success: true } m ? ((Regex?)null, int.Parse(m.Groups[1].Value)) : (Track.Pattern(h), 0))];
     readonly Vector3[] palette = [.. recipe.Elements.Select(e => Colors.FromHex(look.Elements.GetValueOrDefault(e.Key, e.Value.Color)))];
+    readonly Vector3?[] bondedPalette = [.. recipe.Elements.Select(e => look.Bonded.TryGetValue(e.Key, out var c) ? Colors.FromHex(c) : (Vector3?)null)];
     readonly (int element, Vector3? color)[] paint = Resolve(look.Paint, recipe), outline = Resolve(look.Outline, recipe), fill = Resolve(look.Fill, recipe);
     /// <summary>For each atom, the number of its molecule, which decides about its own colour.</summary>
     int[] numberOf = [];
@@ -97,11 +106,22 @@ public sealed class Motion(Look look, Recipe recipe)
     Vector3 box;
     bool is3D;
     float[] radius = [];
-    bool[] whole = [];
+    bool[] whole = [], hidden = [];
     Vector3[] shown = [], before = [];
 
     static (int, Vector3?)[] Resolve(IReadOnlyList<(string element, string color)> list, Recipe recipe) =>
-        [.. list.Select(p => (recipe.Elements.Keys.ToList().IndexOf(p.element) is >= 0 and var i ? i : throw new RecipeException($"unknown element '{p.element}'"), p.color == "own" ? (Vector3?)null : Colors.FromHex(p.color)))];
+        [.. list.Select(p => (recipe.Elements.Keys.ToList().IndexOf(p.element) is >= 0 and var i ? i : throw new RecipeException($"unknown element '{p.element}'"), p.color is "own" or "mix" ? (Vector3?)null : Colors.FromHex(p.color)))];
+    readonly HashSet<string> mixed = [.. look.Fill.Where(f => f.color == "mix").Select(f => f.element)];
+    readonly (Regex contains, Vector3 color)[] lines = [.. look.Outline.Where(o => o.color.StartsWith('#')).Select(o => (new Regex(Regex.Escape(o.element) + "(?![a-z])"), Colors.FromHex(o.color)))];
+
+    /// <summary>The colours of the lines around the molecules in a cell, by their shares.</summary>
+    Vector3 Mix(Compartment cell)
+    {
+        var (sum, count) = (Vector3.Zero, 0);
+        foreach (var (name, number) in cell.Contents)
+            if (Array.FindIndex(lines, l => l.contains.IsMatch(name)) is >= 0 and var i) (sum, count) = (sum + number * lines[i].color, count + number);
+        return count == 0 ? EmptyColor : sum / count;
+    }
 
     /// <summary>Additional steps between the pictures, so that averages are not a matter of luck.</summary>
     /// <returns>Steps in order; <c>picture</c> is a whole number for those that are shown.</returns>
@@ -143,9 +163,11 @@ public sealed class Motion(Look look, Recipe recipe)
             var elements = recipe.Elements.Values.ToArray();
             for (int i = 0; i < n; i++) radius[engine.Id(i)] = elements[engine.ElementOf(i)].DrawSize / 2;
             var names = recipe.Elements.Keys.ToList();
-            foreach (string name in look.Open) if (!names.Contains(name)) throw new RecipeException($"unknown element '{name}'");
+            foreach (string name in look.Open.Concat(look.Loose)) if (!names.Contains(name)) throw new RecipeException($"unknown element '{name}'");
             whole = new bool[n];
             for (int i = 0; i < n; i++) whole[engine.Id(i)] = look.Open.Count > 0 && !look.Open.Contains(names[engine.ElementOf(i)]);
+            hidden = new bool[n];
+            for (int i = 0; i < n; i++) hidden[engine.Id(i)] = look.Loose.Count > 0 && !look.Loose.Contains(names[engine.ElementOf(i)]);
         }
         var last = moments.Count > 0 ? moments[^1].At : null;
         var at = new Vector3[n];
@@ -156,6 +178,11 @@ public sealed class Motion(Look look, Recipe recipe)
         }
         moments.Add(new(picture, share, at));
         if (picture != Math.Floor(picture)) return;
+        if (pictures.TryGetValue((int)picture - 1, out var same) && same.Step == engine.Step) // the same moment once more
+        {
+            pictures[(int)picture] = same;
+            return;
+        }
 
         var analysis = new MoleculeAnalysis(engine);
         int[] size = new int[n], painted = new int[n], outlined = new int[n], filled = new int[n], firstId = new int[n];
@@ -173,7 +200,7 @@ public sealed class Motion(Look look, Recipe recipe)
             for (int p = 0; p < fill.Length; p++) if (fill[p].element == engine.ElementOf(i)) filled[m] = Math.Min(filled[m], p);
         }
         var cells = fill.Length == 0 || is3D ? [] : Compartments.Find(engine, analysis);
-        if (is3D && fill.Length > 0 && (skins is null || Math.Abs(engine.Step - skins.Step) >= SkinSteps)) skins = FindSkins(engine, analysis);
+        if (is3D && fill.Length > 0 && (skins is null || Math.Abs(engine.Step - skins.Step) >= SkinSteps)) skins = FindSkins(engine, analysis, filled);
         int[] number = paint.Concat(outline).Concat(fill).Any(p => p.color is null) ? Number(engine, analysis, firstId, [.. cells.Select(c => analysis.MoleculeOf[c.Wall[0]])]) : firstId;
 
         var alive = cells.Where(c => c.Molecules > 0 || cells.Any(inner => inner.In >= 0 && cells[inner.In] == c)).Select(c => analysis.MoleculeOf[c.Wall[0]]).ToHashSet();
@@ -181,6 +208,7 @@ public sealed class Motion(Look look, Recipe recipe)
 
         var solid = new float[n];
         var color = new Vector3[n];
+        var clear = new Vector3[n];
         var around = new Vector3[n];
         var bonds = new List<(int, int)>();
         for (int i = 0; i < n; i++)
@@ -196,8 +224,11 @@ public sealed class Motion(Look look, Recipe recipe)
                 ColorBy.Molecule or ColorBy.Species => Colors.Neutral,
                 _ => palette[engine.ElementOf(i)],
             };
-            color[id] = bonded && painted[molecule] < int.MaxValue ? Vector3.Lerp(own, paint[painted[molecule]].color ?? Own(molecule), 0.8f) : own;
-            if (skins is not null && skins.IsWall[id] && skins.Color[skins.BubbleOf[id]] is { } skin) color[id] = Vector3.Lerp(color[id], skin, SkinShare);
+            color[id] = clear[id] = bonded && painted[molecule] < int.MaxValue ? Vector3.Lerp(own, paint[painted[molecule]].color ?? Own(molecule), 0.8f) : own;
+            if (bonded && look.ColorBy == ColorBy.Element && painted[molecule] == int.MaxValue && bondedPalette[engine.ElementOf(i)] is { } special) clear[id] = special;
+            var skin = skins?.Color[id];
+            if (skin is { } s) (color[id], clear[id]) = (Vector3.Lerp(color[id], s, SkinShare), Vector3.Lerp(clear[id], s, SkinShare));
+            if (skin != EmptyColor) clear[id] = Colors.Vivid(clear[id], (float)look.Vivid); // the grey of an empty bubble stays grey
             if (bonded && outlined[molecule] < int.MaxValue) around[id] = outline[outlined[molecule]].color ?? Own(molecule);
             for (int k = 0; k < engine.BondCount(i); k++)
                 if (engine.Id(engine.Bond(i, k)) is var partner && partner > id) bonds.Add((id, partner));
@@ -208,28 +239,41 @@ public sealed class Motion(Look look, Recipe recipe)
             // In a time lapse, flashes would be all over the place.
             float strength = Math.Clamp(MathF.Sqrt(6f / Math.Max(1, engine.Step - previous.Step)), 0, 1);
             foreach (var (a, b) in bonds.Except(previous.Bonds)) flashes.Add((a, b, now, strength, true));
-            if (look.Stretch > 0)
+            // Pulling atoms in and apart takes longer than they stay there in a time lapse, so that is only done at a slow pace.
+            float drama = strength * Math.Clamp((SlowPace - (engine.Step - previous.Step)) / 25f, 0, 1);
+            if (look.Stretch > 0 && drama > 0)
             {
                 var had = previous.Bonds.SelectMany(b => new[] { b.a, b.b }).ToHashSet();
                 foreach (var caught in bonds.Except(previous.Bonds).Where(b => had.Contains(b.Item1) != had.Contains(b.Item2)).GroupBy(b => had.Contains(b.Item1) ? b.Item2 : b.Item1, b => had.Contains(b.Item1) ? b.Item1 : b.Item2))
-                    arrivals.Add((caught.Key, [.. caught], now, strength));
+                    arrivals.Add((caught.Key, [.. caught], now, drama));
+                // Two loose atoms that join only light up before they meet.
+                foreach (var (a, b) in bonds.Except(previous.Bonds)) if (!had.Contains(a) && !had.Contains(b)) meetings.Add((a, b, now, drama));
             }
             var broken = previous.Bonds.Except(bonds).ToArray();
             foreach (var (a, b) in broken) flashes.Add((a, b, now, strength * 0.6f, false));
-            if (look.Snap > 0) Part(engine, analysis, bonds, broken, previous.Solid, now, strength);
+            if (look.Snap > 0 && drama > 0) Part(engine, analysis, bonds, broken, previous.Solid, now, drama);
         }
         var areas = cells.Where(c => filled[analysis.MoleculeOf[c.Wall[0]]] < int.MaxValue).OrderByDescending(c => c.Area)
-            .Select(c => (c.Wall.Select(engine.Id).ToArray(), fill[filled[analysis.MoleculeOf[c.Wall[0]]]].color ?? Own(analysis.MoleculeOf[c.Wall[0]]))).ToArray();
-        pictures[now] = new(engine.Step, Scene.MakeCaption(engine, analysis), [.. bonds], [.. bonds.Select(b => at[b.Item2] - at[b.Item1] - Offset(at[b.Item1], at[b.Item2]))], solid, color, around, areas, skins);
+            .Select(c => (c.Wall.Select(engine.Id).ToArray(), fill[filled[analysis.MoleculeOf[c.Wall[0]]]].color ?? (mixed.Contains(recipe.Elements.Keys.ElementAt(fill[filled[analysis.MoleculeOf[c.Wall[0]]]].element)) ? Mix(c) : Own(analysis.MoleculeOf[c.Wall[0]])))).ToArray();
+        pictures[now] = new(engine.Step, Scene.MakeCaption(engine, analysis), [.. bonds], [.. bonds.Select(b => at[b.Item2] - at[b.Item1] - Offset(at[b.Item1], at[b.Item2]))], solid, color, clear, around, areas, skins);
     }
 
     /// <summary>Bubbles change slowly, so they are not looked for in every picture. A new middle takes a while to become the middle, so that nothing jumps when a cell divides.</summary>
-    const int SkinSteps = 100;
+    const int SkinSteps = 100, ChangeSteps = 1250;
+    /// <summary>To which bubble each atom of a wall belongs according to its colour, and when this was last true.</summary>
+    (int number, Vector3 color, long step)?[] worn = [];
+    readonly HashSet<int> known = [];
+    /// <summary>Instead of the number of a bubble.</summary>
+    const int Open = -1, Empty = -2, Fixed = -3;
     const float SkinShare = 0.75f, SkinPace = 0.05f;
     Skins? skins;
     Vector3?[] bubbleMiddle = [];
 
-    Skins FindSkins(Engine engine, MoleculeAnalysis analysis)
+    /// <summary>
+    /// A wall may open for a moment, or two of them may join for a moment. So an atom keeps its colour until something else has been true for a
+    /// while. Only a bubble that is new gets its colour at once. Walls that stay open and bubbles that stay empty are grey.
+    /// </summary>
+    Skins FindSkins(Engine engine, MoleculeAnalysis analysis, int[] filled)
     {
         int n = engine.AtomCount;
         var found = Bubbles.Find(engine, analysis, out int[] bubbleOf);
@@ -241,16 +285,36 @@ public sealed class Motion(Look look, Recipe recipe)
         var walls = found.SelectMany(b => b.Wall).Select(a => analysis.MoleculeOf[a]).ToHashSet();
         for (int i = 0; i < n; i++) isWall[engine.Id(i)] = walls.Contains(analysis.MoleculeOf[i]);
         int[] NumbersAt(long step, int b) => [.. look.Bubbles.Where(c => c.Step == step && bubbleOfId[int.Parse(c.Atoms)] == b).Select(c => c.Id).Order()];
-        var color = new Vector3?[found.Count];
+        if (worn.Length == 0) worn = new (int, Vector3, long)?[n];
+        var kind = new (int number, Vector3 color)?[found.Count];
         for (int b = 0; b < found.Count; b++)
         {
             var element = engine.ElementOf(found[b].Wall[0]);
             var entry = fill.Where(f => f.element == element).ToArray();
             if (entry.Length == 0) continue;
             int[] later = NumbersAt(next, b), numbers = later.Length == 1 ? later : [.. NumbersAt(last, b), .. later];
-            color[b] = entry[0].color ?? (found[b].Molecules == 0 ? EmptyColor : Colors.Distinct(numbers.FirstOrDefault(b + 1)));
+            if (entry[0].color is { } always) kind[b] = (Fixed, always);
+            else if (found[b].Molecules == 0) kind[b] = (Empty, EmptyColor);
+            else
+            {
+                // A bubble that was open at the recorded moment has no number there, but its wall still has one.
+                int number = numbers.Length > 0 ? numbers[0] : found[b].Wall.Select(a => worn[engine.Id(a)]?.number ?? Open).Where(w => w > 0).GroupBy(w => w).MaxBy(g => g.Count())?.Key ?? b + 1;
+                kind[b] = (number, Colors.Distinct(number));
+            }
         }
-        return new(engine.Step, bubbleOfId, color, isWall);
+        var color = new Vector3?[n];
+        for (int i = 0; i < n; i++)
+        {
+            int id = engine.Id(i);
+            if (engine.BondCount(i) == 0 || filled[analysis.MoleculeOf[i]] == int.MaxValue) worn[id] = null;
+            else if ((isWall[id] ? kind[bubbleOfId[id]] : (Open, EmptyColor)) is var (number, own))
+            {
+                if (worn[id] is not { } w || w.number == number || w.number < 0 || number > 0 && !known.Contains(number) || engine.Step - w.step > ChangeSteps) worn[id] = (number, own, engine.Step);
+                color[id] = worn[id]!.Value.color;
+            }
+        }
+        known.UnionWith(kind.Where(k => k is not null).Select(k => k!.Value.number));
+        return new(engine.Step, found.Count, bubbleOfId, isWall, color);
     }
 
     /// <summary>The middle of each bubble, for each of its atoms, as it is drawn.</summary>
@@ -258,7 +322,7 @@ public sealed class Motion(Look look, Recipe recipe)
     {
         if (skins is null) return null;
         if (bubbleMiddle.Length == 0) bubbleMiddle = new Vector3?[at.Length];
-        int count = skins.Color.Length;
+        int count = skins.Bubbles;
         var (first, sum, size) = (new Vector3?[count], new Vector3[count], new int[count]);
         for (int i = 0; i < at.Length; i++)
         {
@@ -335,6 +399,7 @@ public sealed class Motion(Look look, Recipe recipe)
         flashes.RemoveAll(f => f.picture < picture - 45);
         foreach (var old in arrivals.Where(a => a.picture < picture - 3 * look.PicturesPerSecond)) rooms.Remove((old.atom, old.picture));
         arrivals.RemoveAll(a => a.picture < picture - 3 * look.PicturesPerSecond);
+        meetings.RemoveAll(m => m.picture <= picture);
         partings.RemoveAll(p => p.Picture < picture - 3 * look.PicturesPerSecond);
 
         int n = radius.Length;
@@ -352,6 +417,7 @@ public sealed class Motion(Look look, Recipe recipe)
 
         var solid = new float[n];
         var color = new Vector3[n];
+        var clear = new Vector3[n];
         var around = new Vector3[n];
         var bonds = new Dictionary<(int a, int b), (float weight, Vector3 turns)>();
         sum = 0;
@@ -360,14 +426,14 @@ public sealed class Motion(Look look, Recipe recipe)
             float w = Weight(p - picture);
             if (w == 0) continue;
             sum += w;
-            for (int i = 0; i < n; i++) (solid[i], color[i], around[i]) = (solid[i] + w * m.Solid[i], color[i] + w * m.Color[i], around[i] + w * m.Outline[i]);
+            for (int i = 0; i < n; i++) (solid[i], color[i], clear[i], around[i]) = (solid[i] + w * m.Solid[i], color[i] + w * m.Color[i], clear[i] + w * m.Clear[i], around[i] + w * m.Outline[i]);
             for (int k = 0; k < m.Bonds.Length; k++) bonds[m.Bonds[k]] = (bonds.GetValueOrDefault(m.Bonds[k]).weight + w, m.Turns[k]);
         }
         for (int i = 0; i < n; i++)
         {
             // In a time lapse, many atoms belong to a molecule for a part of the time only. A line around those would be confusing.
             float share = Math.Clamp((solid[i] / sum - 0.3f) / 0.5f, 0, 1);
-            (solid[i], color[i], around[i]) = (solid[i] / sum, color[i] / sum, around[i] / sum * (share * share * (3 - 2 * share)));
+            (solid[i], color[i], clear[i], around[i]) = (solid[i] / sum, color[i] / sum, clear[i] / sum, around[i] / sum * (share * share * (3 - 2 * share)));
         }
         var sticks = bonds.Select(b => (b.Key.a, b.Key.b, growth: Math.Min(1, b.Value.weight / sum), b.Value.turns)).Where(b => b.growth > 0.02f).OrderBy(b => (b.a, b.b)).ToArray();
 
@@ -433,11 +499,13 @@ public sealed class Motion(Look look, Recipe recipe)
             for (int i = 0; i < line.Length; i++) line[i] = i == 0 ? place[a.wall[0]] : line[i - 1] + Offset(place[a.wall[i - 1]], place[a.wall[i]]);
             return (line, a.color);
         }).ToArray();
-        return new Scene(here.Step, is3D, box, here.Caption, place, middle, radius, color, solid, whole, [.. ends], [.. growing], glow) { Outline = around, Rings = rings, Areas = areas, Bubble = BubbleMiddles(here.Skins, place) };
+        return new Scene(here.Step, is3D, box, here.Caption, place, middle, radius, color, solid, whole, [.. ends], [.. growing], glow) { Hidden = hidden, Clear = clear, Outline = around, Rings = rings, Areas = areas, Bubble = BubbleMiddles(here.Skins, place) };
     }
 
     /// <summary>Seconds in which an atom lights up before it is caught, and in which the ring around a new bond spreads.</summary>
     const float Lead = 0.9f, RingTime = 0.7f;
+    /// <summary>Steps between two pictures from which on bonds are not drawn longer than they are.</summary>
+    const float SlowPace = 45;
 
     /// <summary>
     /// Draws free atoms that are about to be caught brighter and a little further away. When the bond forms, it is long and thin
@@ -447,8 +515,14 @@ public sealed class Motion(Look look, Recipe recipe)
     (Vector3[] drawn, Dictionary<(int a, int b), (float since, float pull, float strength)> catches) Catch(int picture, float[] solid, (int a, int b, float growth, Vector3 turns)[] sticks)
     {
         var catches = new Dictionary<(int, int), (float, float, float)>();
+        foreach (var (a, b, at, strength) in meetings)
+        {
+            float rise = Math.Clamp(1 + (float)((picture - at) / look.PicturesPerSecond) / Lead, 0, 1) * strength;
+            (solid[a], solid[b]) = (Math.Max(solid[a], rise), Math.Max(solid[b], rise));
+        }
         if (arrivals.Count == 0) return (shown, catches);
         var drawn = (Vector3[])shown.Clone();
+        var near = new Near(shown, solid, box, is3D, 2.4f + (float)look.Stretch);
         var turnsOf = sticks.ToDictionary(s => (s.a, s.b), s => s.turns);
         foreach (var (atom, partners, at, strength) in arrivals)
         {
@@ -470,15 +544,15 @@ public sealed class Motion(Look look, Recipe recipe)
             // Held for a moment, then a spring that swings only a little.
             float pull = since < 0.1f ? rise : MathF.Exp(-6 * (since - 0.1f)) * MathF.Cos(7.5f * (since - 0.1f));
             pull *= strength;
-            if (since < 0) solid[atom] = Math.Max(solid[atom], rise * solid[partners[0]]);
+            if (since < 0) solid[atom] = Math.Max(solid[atom], rise * Math.Min(1, 2 * strength) * solid[partners[0]]);
             if (distance > 1e-3f)
             {
-                if (!rooms.TryGetValue((atom, at), out var room)) rooms[(atom, at)] = room = RoomFor(atom, partners[0], d, at);
+                if (!rooms.TryGetValue((atom, at), out var room)) rooms[(atom, at)] = room = RoomFor(atom, partners[0], d, at, near);
                 float hold = pull * Math.Max(0, bondLength + room.hold - distance);
                 drawn[atom] += Vector3.Transform(d / distance * (distance + hold), Matrix4x4.CreateFromAxisAngle(AxisFor(d), room.angle * Math.Clamp(pull, 0, 1))) - d;
                 // Others may still come too close on the way.
                 for (int round = 0; round < 3; round++)
-                    for (int i = 0; i < solid.Length; i++)
+                    foreach (int i in near.To(shown[atom]))
                         if (i != atom && solid[i] > 0.5f && !partners.Contains(i) && Offset(drawn[i], drawn[atom]) is var gap && gap.Length() is > 1e-3f and < Distance and var close)
                             drawn[atom] += gap * ((Distance - close) / close * strength * (since < 0 ? rise : 1));
             }
@@ -553,12 +627,12 @@ public sealed class Motion(Look look, Recipe recipe)
     }
 
     /// <summary>How far an atom can be held back from its partner without covering other highlighted atoms, and by which angle it is then turned aside.</summary>
-    (float angle, float hold) RoomFor(int atom, int partner, Vector3 d, int picture)
+    (float angle, float hold) RoomFor(int atom, int partner, Vector3 d, int picture, Near near)
     {
         var at = moments.LastOrDefault(m => m.Picture <= picture)?.At;
         if (at is null || !pictures.TryGetValue(picture, out var then)) return (0, 0);
         var axis = AxisFor(d);
-        var others = Enumerable.Range(0, at.Length).Where(i => then.Solid[i] > 0 && i != atom && i != partner && Offset(at[partner], at[i]).Length() < 2.2f + look.Stretch).ToArray();
+        var others = near.To(shown[partner]).Where(i => then.Solid[i] > 0 && i != atom && i != partner && Offset(at[partner], at[i]).Length() < 2.2f + look.Stretch).ToArray();
         var best = (angle: 0f, hold: 0f);
         foreach (float angle in new[] { 0, 0.3f, -0.3f, 0.6f, -0.6f })
         {
@@ -569,6 +643,40 @@ public sealed class Motion(Look look, Recipe recipe)
             if (hold > best.hold + 0.3f) best = (angle, Math.Min(hold, (float)look.Stretch));
         }
         return best;
+    }
+
+    /// <summary>Finds the visible atoms around a point without looking at all of them.</summary>
+    sealed class Near
+    {
+        readonly Dictionary<(int, int, int), List<int>> cells = [];
+        readonly Vector3 box;
+        readonly int nx, ny, nz;
+
+        /// <param name="reach">Everything within this distance is found, and some atoms further away.</param>
+        public Near(Vector3[] at, float[] solid, Vector3 box, bool is3D, float reach)
+        {
+            this.box = box;
+            (nx, ny, nz) = ((int)Math.Max(1, box.X / reach), (int)Math.Max(1, box.Y / reach), is3D ? (int)Math.Max(1, box.Z / reach) : 1);
+            for (int i = 0; i < at.Length; i++)
+            {
+                if (solid[i] <= 0) continue;
+                var cell = CellOf(at[i]);
+                if (!cells.TryGetValue(cell, out var mine)) cells[cell] = mine = [];
+                mine.Add(i);
+            }
+        }
+
+        static int Wrap(int v, int size) => (v % size + size) % size;
+        (int, int, int) CellOf(Vector3 p) => (Wrap((int)MathF.Floor(p.X / box.X * nx), nx), Wrap((int)MathF.Floor(p.Y / box.Y * ny), ny), nz == 1 ? 0 : Wrap((int)MathF.Floor(p.Z / box.Z * nz), nz));
+
+        public IEnumerable<int> To(Vector3 p)
+        {
+            var (x, y, z) = CellOf(p);
+            // Few cells along an axis: each of them once.
+            foreach (int cx in Around(x, nx)) foreach (int cy in Around(y, ny)) foreach (int cz in Around(z, nz))
+                if (cells.TryGetValue((cx, cy, cz), out var mine)) foreach (int i in mine) yield return i;
+        }
+        static IEnumerable<int> Around(int c, int size) => size < 3 ? Enumerable.Range(0, size) : [Wrap(c - 1, size), c, Wrap(c + 1, size)];
     }
 
     Vector3 AxisFor(Vector3 d) => is3D && Vector3.Cross(d, Vector3.UnitX) is var c && c.Length() > 0.1f * d.Length() ? Vector3.Normalize(c) : Vector3.UnitZ;

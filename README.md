@@ -135,13 +135,17 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 [Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus. The cells of [recipe 22](recipes/22-round-cells.json) are rounder and stay apart, because particles that cannot leave press the wall outwards. In [recipe 24](recipes/24-genome-cells.json) the genome is needed for all of it: it makes the wall, the particles and a thread that pulls the walls together, and the neck is only cut if there is genome on both sides. Without the genome, nothing happens at all.
 
-`"outside": true` places molecules anywhere except in rings and shells. Recipes 24 and 25 use this for particles that destroy a genome outside of a cell.
+In [recipe 28](recipes/28-colony.json), one such cell becomes a colony of round cells. In recipe 24 the cells stop dividing after a while, because their strands wait for food, or for a loose atom that is caught in the wrong place. Section 24 of the [report](research/REPORT.md) has the causes one by one. With seed 1, there are 14 separate cells after 270,000 steps, and four more that are still joined to their neighbours.
+
+`"at": [70, 30]` places a single ring or shell with its middle at this point. Without it, all of them are spread evenly over the space. `"outside": true` places molecules anywhere except in rings and shells. Recipes 24 and 25 use this for particles that destroy a genome outside of a cell.
 
 In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds. `cells.csv` therefore finds these bubbles in another way: all chains of the kind that the shell is made of are one wall if their last atoms touch, and every space that such a wall encloses is the inside of a cell. Two cells that lie against each other may share a wall. Openings of up to about two atoms count as closed, because hardly anything gets through them. Torn bubbles, drops and flat pieces do not count.
 
 [Recipe 25](recipes/25-dividing-cell-3d.json) is such a ball that grows and divides. Its genome makes new lipids and marks some of them. On the outside, marks start a thread that grows straight on around the cell. When its ends meet, a messenger runs along it to find out if it is a closed ring. Only a closed ring contracts, and it cuts the ball in two. This is a large simulation of about 39,000 atoms; `cells.csv` reports two cells from step 31,000 of 60,000 on, and the neck is cut at about 33,500.
 
-The cells of [recipe 26](recipes/26-generations-3d.json) live on for several generations. Compared with recipe 25, the genome works more slowly, so that the wall stays smooth. It also makes particles that press the wall outwards from inside, and threads are checked more carefully before they contract. In eight runs all cells divided, and their families had 2 to 4 cells with a working genome after 90,000 steps. Later the space gets crowded, and in most runs walls then open between neighbours. Daughters get different numbers of strands, and those with more of them grow faster. This is the largest recipe, with 215,000 atoms: it takes about an hour on two cores.
+The cells of [recipe 26](recipes/26-generations-3d.json) live on for several generations. Compared with recipe 25, the genome works more slowly, so that the wall stays smooth. It also makes particles that press the wall outwards from inside, and threads are checked more carefully before they contract. In eight runs all cells divided, and their families had 2 to 4 cells with a working genome after 90,000 steps. Later the space gets crowded, and in most runs walls then open between neighbours. Daughters get different numbers of strands, and those with more of them grow faster. With 215,000 atoms, it takes about an hour on two cores.
+
+[Recipe 30](recipes/30-family-3d.json) has a faster version of this chemistry, and nine cells in a space twice as large. Cells hardly drift, so a single one would become a tight clump. After 25,500 steps, there are 18 of them. Later, some grow together again. This is the largest recipe, with 658,000 atoms: it takes 20 to 25 minutes on six fast cores.
 
 ### Selection between cells and inside them
 
@@ -158,6 +162,8 @@ molecules with B in cells: 50% at first, 100% at last; selection between cells +
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/27-cheaters.json --seeds 4 --no-growth --variant "B is of no use: rules.12=F1 + M0 -> F1 + M12 @0.005"
 ```
+
+[Recipe 29](recipes/29-round-cheaters.json) does the same with the round cells of recipe 28, which are easier to tell apart. Six cells start with different shares of both kinds of strands. After 250,000 steps, 83, 71 and 55% of the strands had a B in three runs. If B is of no use, it was 20, 4 and 16%.
 
 ## Exploring
 
@@ -249,13 +255,19 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 | `--every 3..20` | Slow while the followed molecule gains or loses a bond, faster in between |
 | `--highlight EABF,E*F` | Draw only these molecules clearly. The default, `2+`, is every molecule |
 | `--faint 0.05`, `--glow 0.5` | How visible everything else is, and how much the highlighted molecules glow |
+| `--vivid 2` | Stronger colours for everything that is drawn clearly. Free atoms in the background keep theirs. 1 changes nothing |
+| `--bonded M=#5b8def` | Another colour for an element, but only in molecules |
+| `--loose H,T`, `--layer 8` | Which free atoms are shown in the background, and in 3D only those in a slice of this thickness through the middle of the picture. A close-up of a wall then shows the atoms that it takes in |
 | `--follow EABF` | Follow the first molecule with this name |
 | `--outline "G=#f43f5e,B=#a3e635"` | Draw a line around each molecule that contains G or B, so that families can be told apart although every atom has its own colour |
 | `--stretch 1.3` | Draw a bond that catches a free atom long and glowing at first, and let it pull the atom in. This changes the picture only |
 | `--snap 1.4` | Draw a bond that breaks in red, and let its two sides jump apart for a moment. This changes the picture only as well |
-| `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey. In 3D, the walls of bubbles get these colours, and `--cut` opens each bubble in its own middle |
+| `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey. `mix` is the colour of the outlines of the molecules inside, each by its share. In 3D, the walls of bubbles get these colours, a wall that stays open turns grey, and `--cut` opens each bubble in its own middle |
 | `--reactions all` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe. `--reactions 5-37` shows it from second 5 to 37 |
-| `--count "G=predators,B=prey"` | A box with the number of molecules that contain G or B, and how it changes. `cells=cells` counts closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. Both boxes use the same corner |
+| `--count "G=predators,B=prey"` | A box with the number of molecules that contain G or B, and how it changes. `E!B=cheaters` counts those with E but without B, and `cells=cells` closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. Both boxes use the same corner; `--count-at middle` moves this one half way up |
+| `--counter cells=cells` | The same numbers without a box and without lines |
+| `--snapshots` | Show only moments of which there is a snapshot, so that nothing has to be calculated again. For large runs with a small `snapshotEvery` |
+| `--fixed-box` | 3D: with `--follow`, only the camera moves. Without it, the edge of the box moves along, and whatever lies on it is drawn smaller. This is for close-ups away from the middle of a box with large cells |
 | `--cut 1`, `--open H,T` | 3D: cut away the front half, here only of atoms H and T, to look into a bubble |
 | `--text "2-7 A strand"` | A caption. `"@1200+5 The first copy"` starts it at step 1,200 |
 
@@ -272,11 +284,12 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 | [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until the camera has moved back far enough to show a whole space full of them |
 | [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and three families use them up |
 | [3-predators](films/3-predators.json) | Strands that need an atom of another strand to copy themselves, first one hunt and then the whole population. It starts with a single prey and a single predator |
-| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it. An empty wall in the same space stays as it is |
+| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it. One cell becomes a colony |
 | [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions, until predators outnumber their prey |
-| [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane; copying strands inside a bubble of it, until it bursts |
+| [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane |
 | [8-dividing-cell-3d](films/8-dividing-cell-3d.json) | A bubble whose genome makes its wall and the ring that divides it, next to an empty bubble |
-| [9-generations-3d](films/9-generations-3d.json) | One cell in 3D becomes a family of several generations. Every cell has its own colour |
+| [9-generations-3d](films/9-generations-3d.json) | A cell in 3D takes in loose atoms for its wall and for the thread that divides it, and becomes a family. Then nine cells in a larger space. Every cell has its own colour |
+| [10-selection](films/10-selection.json) | Six round cells with two kinds of strands. One kind is copied faster, the other one makes the wall of the cells, and wins |
 
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --out videos/1-replicator.mp4

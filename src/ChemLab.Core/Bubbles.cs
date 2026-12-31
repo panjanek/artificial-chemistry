@@ -96,6 +96,24 @@ public static class Bubbles
         return found;
     }
 
+    /// <summary>
+    /// How many cells with molecules inside there are at a step, according to the record of a run. The wall of a bubble can open for a
+    /// moment. A cell that is there again after at most five entries of the record was never gone.
+    /// </summary>
+    public static int Alive(IReadOnlyList<Cell> record, long step)
+    {
+        var steps = record.Select(c => c.Step).Distinct().Order().ToList();
+        int now = steps.FindLastIndex(s => s <= step);
+        if (now < 0) return 0;
+        var placeOf = Enumerable.Range(0, steps.Count).ToDictionary(k => steps[k]);
+        return record.Where(c => c.Molecules > 0).GroupBy(c => c.Id).Count(cell =>
+        {
+            var at = cell.Select(c => placeOf[c.Step]).ToList();
+            int before = at.Where(k => k <= now).DefaultIfEmpty(int.MinValue / 2).Max(), after = at.Where(k => k >= now).DefaultIfEmpty(int.MaxValue / 2).Min();
+            return after - before <= 6;
+        });
+    }
+
     /// <summary>Groups of points that are connected by short distances.</summary>
     static IEnumerable<List<int>> Touching(Vector3[] at, Vector3 box)
     {

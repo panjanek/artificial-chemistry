@@ -136,6 +136,8 @@ public sealed class Recipe
             Require(m.Inside.All(i => !i.Outside), "a molecule cannot be 'inside' and 'outside'");
             Require(m.Inside.All(i => i.Random is null), "random chains cannot be placed inside a ring");
             Require(m.Inside.All(i => i.Shell is null), "a shell cannot be placed inside something else");
+            Require(m.Inside.All(i => i.At is null), "what is 'inside' has no place of its own, so 'at' cannot be used there");
+            if (m.At is not null) Require((m.Ring is not null || m.Shell is not null) && m.Count == 1 && m.At.Length == Space.Dim, $"'at' needs the {Space.Dim} coordinates of the middle of a single ring or shell");
             foreach (var inner in m.Inside) CheckMolecule(inner);
         }
         foreach (var m in Molecules) CheckMolecule(m);
@@ -235,6 +237,8 @@ public sealed class MoleculeSettings
     [JsonConverter(typeof(InsideConverter))]
     public MoleculeSettings[] Inside { get; set; } = [];
     public int Count { get; set; } = 1;
+    /// <summary>A ring or shell: its middle. Without it, all of them are spread evenly over the space.</summary>
+    public float[]? At { get; set; }
     /// <summary>Chains only: they start anywhere but in the rings and shells.</summary>
     public bool Outside { get; set; }
 

@@ -264,6 +264,47 @@ public class FilmTests
     }
 
     [Test]
+    public void AWallThatOpensKeepsItsColourForAWhileAndThenTurnsGrey()
+    {
+        // Without attraction between the tails, the wall falls apart into its molecules.
+        var recipe = Recipe.Parse("""
+            { "space": { "dim": 3, "size": [30, 30, 30] }, "elements": { "H": { "color": "#0000ff" }, "T": { "color": "#0000ff" }, "A": { "color": "#ff0000" } },
+              "molecules": [ { "shell": "H1-T1-T1", "size": 1800, "inside": [ { "structure": "A1-A1-A1", "count": 4 } ] } ] }
+            """);
+        double[] steps = [0, 100, 1100, 3000];
+        var scenes = Film(recipe, steps, new Look { Fill = [("T", "own")], Smoothness = 0, Bubbles = [new Cell(0, 5, 0, 0, 1800, 1, 4, "AAA x4", "0")] }).scenes;
+        using var e = new Engine(recipe, 1);
+        var wall = Enumerable.Range(0, e.AtomCount).Where(i => e.ElementOf(i) != 2 && e.BondCount(i) > 0).Select(e.Id).ToArray();
+        int With(int scene, Vector3 colour) => wall.Count(id => Vector3.Distance(scenes[scene].Color[id], Vector3.Lerp(Colors.FromHex("#0000ff"), colour, 0.75f)) < 0.01f);
+        Vector3 own = Colors.Distinct(5), grey = Colors.FromHex("#5b6b80");
+        Assert.That(With(0, own), Is.EqualTo(wall.Length));
+        Assert.That(With(3, grey), Is.EqualTo(wall.Length));
+        TestContext.Out.WriteLine(string.Join(", ", Enumerable.Range(0, 4).Select(s => $"{steps[s]}: own {With(s, own)}, grey {With(s, grey)}")));
+        Assert.That(With(2, own), Is.EqualTo(wall.Length), "opened less than 1250 steps ago");
+    }
+
+    [Test]
+    public void ABubbleKeepsItsColourWhenTheRecordIsUnclear()
+    {
+        var recipe = Recipe.Parse("""
+            { "space": { "dim": 3, "size": [60, 30, 30] }, "elements": { "H": { "color": "#0000ff" }, "T": { "color": "#0000ff" }, "A": { "color": "#ff0000" } },
+              "attraction": [ { "between": ["T", "T"], "strength": 0.91, "range": 1.6 } ],
+              "molecules": [ { "shell": "H1-T1-T1", "size": 1800, "inside": [ { "structure": "A1-A1-A1", "count": 4 } ] }, { "shell": "H1-T1-T1", "size": 1800, "inside": [ { "structure": "A1-A1-A1", "count": 4 } ] } ] }
+            """);
+        using var e = new Engine(recipe, 1);
+        var found = Bubbles.Find(e, new MoleculeAnalysis(e));
+        int[][] walls = [.. found.Select(b => b.Wall.Select(e.Id).ToArray())];
+        Cell At(long step, int id, int bubble) => new(step, id, 0, 0, 1800, 1, 4, "AAA x4", $"{walls[bubble][0]}");
+        // The second one seems to join the first for a moment, and is missing in the next record. Then a new one takes its place.
+        var look = new Look { Fill = [("T", "own")], Smoothness = 0, Bubbles = [At(0, 5, 0), At(0, 7, 1), At(100, 5, 1), At(200, 5, 0), At(300, 5, 0), At(300, 9, 1)] };
+        var scenes = Film(recipe, [0, 100, 200, 300], look).scenes;
+        int[] first = [5, 5, 5, 5], second = [7, 7, 7, 9];
+        for (int s = 0; s < 4; s++)
+            foreach (var (wall, number) in new[] { (walls[0], first[s]), (walls[1], second[s]) })
+                Assert.That(wall.Count(id => Vector3.Distance(scenes[s].Color[id], Vector3.Lerp(Colors.FromHex("#0000ff"), Colors.Distinct(number), 0.75f)) < 0.01f), Is.EqualTo(wall.Length), $"step {100 * s}, cell {number}");
+    }
+
+    [Test]
     public void EachBubbleHasItsColourAndIsCutInItsOwnMiddle()
     {
         var recipe = Recipe.Parse("""
@@ -283,6 +324,9 @@ public class FilmTests
             var expected = Vector3.Lerp(Colors.FromHex("#0000ff"), bubbleOf[i] == 0 ? Colors.Distinct(bubbleOf[Enumerable.Range(0, e.AtomCount).First(k => e.Id(k) == 0)] == 0 ? 5 : 1) : Colors.FromHex("#5b6b80"), 0.75f);
             Assert.That(Vector3.Distance(scene.Color[e.Id(i)], expected), Is.LessThan(0.01f));
         }
+        // Stronger colours are not for the empty one, because then it would not be grey any more.
+        var vivid = Film(recipe, [0, 1], look with { Vivid = 2 }).scenes[0];
+        for (int b = 0; b < 2; b++) Assert.That(found[b].Wall.All(a => vivid.Clear[e.Id(a)] == scene.Clear[e.Id(a)]), Is.EqualTo(found[b].Molecules == 0));
         // The two are behind each other. Cut open, the strands in the first one can be seen, even if the middle of the picture is in front of it or behind it.
         var middle = scene.Bubble![e.Id(found[0].Wall[0])]!.Value;
         int Red(float yaw, float cut, Vector3 centre)
@@ -296,6 +340,24 @@ public class FilmTests
             Assert.That(Red(90, 0, centre) + Red(-90, 0, centre), Is.LessThan(20), "closed");
             Assert.That(Math.Max(Red(90, 1, centre), Red(-90, 1, centre)), Is.GreaterThan(100), "open"); // from one of the sides, the other bubble is in front of it
         }
+    }
+
+    [Test]
+    public void TheEdgeOfTheBoxCanStayWhereItIs()
+    {
+        var recipe = Recipe.Parse("""
+            { "space": { "dim": 3, "size": [60, 30, 30] }, "elements": { "H": { "color": "#0000ff" }, "T": { "color": "#0000ff" } },
+              "attraction": [ { "between": ["T", "T"], "strength": 0.91, "range": 1.6 } ], "molecules": [ { "shell": "H1-T1-T1", "size": 1800, "at": [45, 15, 15] } ] }
+            """);
+        var scene = Film(recipe, [0, 1], new Look { Fill = [("T", "own")], Open = ["H", "T"], Smoothness = 0 }).scenes[0];
+        int Seen(bool isFixed)
+        {
+            var view = new View { Width = 300, Height = 100, Centre = new(15, 15, 15), Zoom = 0.6f, Yaw = 0, Pitch = 0, Glow = 0, Faint = 0, Frame = false, FixedBox = isFixed };
+            var picture = new Renderer().Draw(scene, view);
+            return Enumerable.Range(0, 300 * 100).Count(k => picture[k % 300, k / 300] is var (_, g, _) && g > 60);
+        }
+        Assert.That(Seen(false), Is.Zero, "the bubble is half a box away, on the edge that has moved with the camera");
+        Assert.That(Seen(true), Is.GreaterThan(200), "the camera has moved, but the edge has not");
     }
 
     static Recipe TwoRings(int strands) => Make("""
@@ -331,6 +393,32 @@ public class FilmTests
         var scene = Film(TwoRings(1), [0, 1], look with { Cells = new Dictionary<int, int> { [0] = 7 } }).scenes[0];
         Assert.That(scene.Areas.Select(a => a.color), Has.Member(Colors.Distinct(7)));
         Assert.That(scene.Outline[0], Is.EqualTo(Colors.Distinct(7)));
+    }
+
+    [Test]
+    public void ACellCanShowWhatItContains()
+    {
+        var recipe = Make("""
+            "M": { "count": 0 }, "A": { "count": 0 }, "B": { "count": 0 }
+            """, molecules: """{ "ring": "M1", "size": 24, "inside": [ { "structure": "A1-A1", "count": 1 }, { "structure": "B1-B1", "count": 3 } ] }, { "ring": "M1", "size": 24 }""", size: 30);
+        var areas = Film(recipe, [0, 1], new Look { Fill = [("M", "mix")], Outline = [("A", "#ff0000"), ("B", "#0000ff")] }).scenes[0].Areas;
+        var expected = (Colors.FromHex("#ff0000") + 3 * Colors.FromHex("#0000ff")) / 4;
+        Assert.That(areas, Has.Length.EqualTo(2));
+        Assert.That(areas.Count(a => (a.color - expected).Length() < 1e-4), Is.EqualTo(1), "one part of A and three of B");
+        Assert.That(areas.Count(a => a.color.Y > 0.02), Is.EqualTo(1), "nothing inside: grey");
+    }
+
+    [Test]
+    public void ATimeLapseHasNoTimeToPullAtomsIn()
+    {
+        var recipe = Make("""
+            "A": { "count": 40 }, "B": { "count": 0 }
+            """, molecules: """{ "structure": "B1-B1", "count": 8 }""", rules: "\"B1 + A0 -> B2-A1 @0.02\"");
+        var look = new Look { Stretch = 1.3, Snap = 1.3 };
+        Assert.That(Film(recipe, Every(4, 100), look).scenes.Any(s => s.Rings.Length > 0));
+        var (scenes, truth) = Film(recipe, Every(60, 60), look);
+        Assert.That(truth[^1].bonds, Has.Count.GreaterThan(truth[0].bonds.Count));
+        Assert.That(scenes.All(s => s.Rings.Length == 0));
     }
 
     [Test]
@@ -385,7 +473,70 @@ public class FilmTests
         Assert.That(() => new Motion(new Look { Paint = [("X", "own")] }, recipe), Throws.TypeOf<RecipeException>());
     }
 
+    [Test]
+    public void StrongerColoursAreForMoleculesOnly()
+    {
+        var recipe = Make("""
+            "A": { "count": 2, "color": "#38bdf8" }, "B": { "count": 2, "color": "#ffffff" }
+            """, molecules: """{ "structure": "A1-B1", "count": 1 }""");
+        var scene = Film(recipe, [0, 1], new Look { Vivid = 2 }).scenes[0];
+        static float Purity(Vector3 c) => 1 - Math.Min(c.X, Math.Min(c.Y, c.Z)) / Math.Max(c.X, Math.Max(c.Y, c.Z));
+        void Same(Vector3 colour, string hex, string message = "") => Assert.That((colour - Colors.FromHex(hex)).Length(), Is.LessThan(1e-4), message);
+        Same(scene.Color[0], "#38bdf8", "what loose atoms are drawn with");
+        Assert.That(Purity(scene.Clear[0]), Is.GreaterThan(Purity(scene.Color[0])));
+        Same(scene.Clear[1], "#ffffff", "white stays white");
+        Same(Film(recipe, [0, 1], new Look()).scenes[0].Clear[0], "#38bdf8");
+
+        scene = Film(recipe, [0, 1], new Look { Bonded = new Dictionary<string, string> { ["A"] = "#ff0000" } }).scenes[0];
+        Same(scene.Color[0], "#38bdf8");
+        Same(scene.Clear[0], "#ff0000");
+        for (int k = 0; k <= 10; k++) // the hue stays
+        {
+            var c = Colors.Vivid(new(0.5f, 0.3f, 0.1f), 1 + 0.3f * k);
+            Assert.That((c.Y - c.Z) / (c.X - c.Z), Is.EqualTo(0.5).Within(1e-3));
+            Assert.That(Math.Min(c.X, Math.Min(c.Y, c.Z)), Is.GreaterThanOrEqualTo(0));
+        }
+    }
+
+    [Test]
+    public void LooseAtomsThatMeetLightUpBefore()
+    {
+        var recipe = Make("""
+            "A": { "count": 40, "color": "#ff0000" }
+            """, rules: "\"A0 + A0 -> A1-A1 @0.02\"");
+        var (scenes, truth) = Film(recipe, Every(5, 60), new Look { Smoothness = 0.5, Stretch = 1 });
+        int found = 0;
+        for (int k = 20; k < 50; k++)
+            foreach (var (a, b) in truth[k].bonds.Except(truth[k - 1].bonds))
+            {
+                found++;
+                Assert.That(scenes[k - 8].Solid![a], Is.InRange(0.1, 0.95), "it is already visible");
+                Assert.That(scenes[k + 5].Solid![b], Is.GreaterThan(0.95));
+            }
+        Assert.That(found, Is.Positive);
+    }
+
     // ---------------------------------------------------------------- pictures
+
+    [Test]
+    public void TheBackgroundCanBeASliceOfSomeElements()
+    {
+        var recipe = Make("""
+            "A": { "count": 1, "color": "#ffffff" }, "B": { "count": 1, "color": "#ffffff" }
+            """, dim: 3);
+        int Seen(int atom, float before, Look look, float layer)
+        {
+            var scene = Film(recipe, [0, 1], look).scenes[0];
+            var view = new View { Width = 300, Height = 300, Centre = scene.Position[atom] - before * Vector3.UnitZ, Zoom = 2, Yaw = 0, Pitch = 0, Glow = 0, Frame = false, Faint = 0.3f, Layer = layer };
+            return Brightness(new Renderer().Draw(scene, view), new(150, 150)) - Brightness(new Renderer().Draw(scene, view with { Faint = 0 }), new(150, 150));
+        }
+        Assert.That(Seen(0, 0, new Look(), 0), Is.GreaterThan(60));
+        Assert.That(Seen(0, 0, new Look(), 4), Is.GreaterThan(60), "in the slice");
+        Assert.That(Seen(0, 5, new Look(), 4), Is.LessThan(5), "before the slice");
+        Assert.That(Seen(0, 5, new Look(), 0), Is.GreaterThan(30), "no slice");
+        Assert.That(Seen(0, 0, new Look { Loose = ["B"] }, 0), Is.LessThan(5));
+        Assert.That(Seen(1, 0, new Look { Loose = ["B"] }, 0), Is.GreaterThan(60));
+    }
 
     static int Brightness(Image image, Vector2 at)
     {

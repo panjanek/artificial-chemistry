@@ -275,9 +275,9 @@ public sealed unsafe partial class Engine : IDisposable
         Vector3 Anywhere() => new(random.Next() * boxSize[0], random.Next() * boxSize[1], is3D ? random.Next() * boxSize[2] : 0);
 
         int rings = Recipe.Molecules.Where(m => m.Ring is not null || m.Shell is not null).Sum(m => m.Count), ringsPlaced = 0, perRow = (int)Math.Ceiling(Math.Sqrt(rings));
-        Vector3 RingPlace(int k) => new(boxSize[0] * (k % perRow + 0.5f) / perRow, boxSize[1] * (k / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0);
+        Vector3 RingPlace(MoleculeSettings m, int k) => m.At is { } at ? new(at[0], at[1], is3D ? at[2] : 0) : new(boxSize[0] * (k % perRow + 0.5f) / perRow, boxSize[1] * (k / perRow + 0.5f) / perRow, is3D ? boxSize[2] / 2 : 0);
         var closed = Recipe.Molecules.Where(m => m.Ring is not null || m.Shell is not null).SelectMany(m => Enumerable.Repeat(m, m.Count))
-            .Select((m, k) => (centre: RingPlace(k), radius: m.Ring is not null ? Radius(m.Size) : MathF.Sqrt(1.2f * m.Size / (8 * MathF.PI)) + m.Atoms(Recipe)[0].Length * Recipe.Physics.BondLength)).ToArray();
+            .Select((m, k) => (centre: RingPlace(m, k), radius: m.Ring is not null ? Radius(m.Size) : MathF.Sqrt(1.2f * m.Size / (8 * MathF.PI)) + m.Atoms(Recipe)[0].Length * Recipe.Physics.BondLength)).ToArray();
         Vector3 Outside(int length)
         {
             for (int attempt = 0; attempt < 10000; attempt++)
@@ -294,7 +294,7 @@ public sealed unsafe partial class Engine : IDisposable
             for (int c = 0; c < molecule.Count; c++)
             {
                 if (molecule.Structure is not null) { Chain(parts[0], molecule.Outside ? Outside(parts[0].Length) : Anywhere(), random.Direction(Dimensions)); continue; }
-                var place = RingPlace(ringsPlaced);
+                var place = RingPlace(molecule, ringsPlaced);
                 if (molecule.Ring is not null) Ring(molecule, place); else Shell(molecule, place);
                 ringsPlaced++;
             }
