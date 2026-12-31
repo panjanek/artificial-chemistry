@@ -43,13 +43,13 @@ public class RunTests
         HashSet<(int, int)> Bonds() => [.. Enumerable.Range(0, e.AtomCount).SelectMany(i => Enumerable.Range(0, e.BondCount(i)).Select(k => (e.Id(i), e.Id(e.Bond(i, k))))).Where(b => b.Item1 < b.Item2)];
     }
 
-    /// <summary>Uses every feature at once: attraction, soft atoms, stiffness, all kinds of rules, floods and mutation.</summary>
+    /// <summary>Uses every feature at once: attraction, soft atoms, stiffness, friction, all kinds of rules, floods and mutation.</summary>
     internal static Recipe Everything(int dim, int seed = 5) => Recipe.Parse($$"""
         {
           "name": "everything", "seed": {{seed}}, "steps": 3000,
           "space": { "dim": {{dim}}, "size": [{{(dim == 2 ? "60, 50" : "15, 14, 16")}}] },
           "physics": { "stiffness": 10, "freeRepulsion": 0.2 },
-          "elements": { "A": { "count": 400, "maxBonds": 3 }, "B": { "count": 400 }, "C": { "count": 300 } },
+          "elements": { "A": { "count": 400, "maxBonds": 3 }, "B": { "count": 400, "friction": 5 }, "C": { "count": 300 } },
           "attraction": [ { "between": ["C", "C"], "strength": 0.8, "range": 0.5 } ],
           "molecules": [ { "structure": "A1-B1-C1", "count": 20 }, { "ring": "C2", "size": 12, "inside": ["A1-B1"], "count": 2 } ],
           "rules": [ "x0 + y0 -> x1-y1 @0.05", "x1-y1 -> x0+y0 @0.01", "x1 + y0 -> x2-y1 @0.1", "x1 ^ y1 -> x3-y3 @0.1", "x3 ~ y2 -> x1+y1 @0.1", "x3 -> x1 @0.01",

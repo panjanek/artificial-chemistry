@@ -46,6 +46,8 @@ public sealed class Scene
     internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
     /// <summary>For each atom, the colour of the line around its molecule; black for none.</summary>
     internal Vector3[] Outline { get; init; } = [];
+    /// <summary>In 3D, for each atom of a bubble or in it, the middle of this bubble. It is cut open there, and it stays in one piece at the edge of the box. Null without bubbles.</summary>
+    internal Vector3?[]? Bubble { get; init; }
     /// <summary>The insides of closed cells, the largest first.</summary>
     internal (Vector3[] line, Vector3 color)[] Areas { get; init; } = [];
     /// <summary>Spreading rings around bonds that form or break.</summary>

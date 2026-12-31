@@ -97,6 +97,7 @@ public sealed class Recipe
         Require(p.Dt is > 0 and <= 0.1f, "physics.dt must be above 0 and at most 0.1");
         Require(p.Temperature is >= 0 and < 1000, "physics.temperature must be between 0 and 1000");
         Require(p.Friction is > 0 and < 1000, "physics.friction must be above 0 and below 1000");
+        Require(Elements.Values.All(e => e.Friction is null or (> 0 and < 1000)), "the friction of an element must be above 0 and below 1000");
         Require(p.Repulsion >= 0 && p.BondStrength >= 0 && p.Stiffness >= 0 && p.FreeRepulsion >= 0 && p.FreeAttraction >= 0, "physics strengths must not be negative");
         Require(Elements.Values.All(e => e.Stiffness is null or >= 0), "the stiffness of an element must not be negative");
         Require(p.BondLength is > 0 and <= 5, "physics.bondLength must be above 0 and at most 5");
@@ -196,6 +197,8 @@ public sealed class ElementSettings
     /// <summary>Instead of physics.stiffness and physics.tension, where an atom of this element is the middle one.</summary>
     public float? Stiffness { get; set; }
     public float? Tension { get; set; }
+    /// <summary>Instead of physics.friction, for atoms of this element that have reacted. Loose ones, unbonded and in state 0, keep the general value.</summary>
+    public float? Friction { get; set; }
     public string Color { get; set; } = "#cccccc";
     /// <summary>Drawing size only; it does not change the physics.</summary>
     public float DrawSize { get; set; } = 1;

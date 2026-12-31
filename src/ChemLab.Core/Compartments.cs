@@ -2,9 +2,10 @@ using System.Numerics;
 
 namespace ChemLab;
 
-/// <summary>A region closed off by a loop of bonds.</summary>
-/// <param name="Wall">The atoms around it (current indices), each once. A chain that only hangs on the wall is not a part of it.</param>
-/// <param name="Outline">Their places in order. They may lie outside the box, so that the outline is in one piece.</param>
+/// <summary>A region closed off by a loop of bonds or, in 3D, by the wall of a bubble (see <see cref="Bubbles"/>).</summary>
+/// <param name="Wall">The atoms around it (current indices), each once. A chain that only hangs on the wall is not a part of it. In 3D, the core of the wall in no order.</param>
+/// <param name="Outline">Their places in order. They may lie outside the box, so that the outline is in one piece. Empty in 3D.</param>
+/// <param name="Area">In 3D, the volume.</param>
 /// <param name="Atom">The number (id) of an atom in its wall that stands for this compartment and no other one.</param>
 public sealed record Compartment(int[] Wall, Vector2[] Outline, double Area, int Atom)
 {
@@ -27,12 +28,13 @@ public static class Compartments
     /// <summary>Of a molecule that counts, all loops with as many atoms do. Otherwise a pinched cell would seem to fall apart when a part of it gets small. Loops of four are the joints between walls.</summary>
     const int SmallestPart = 5;
 
-    /// <summary>In an order that depends only on the state of the run. Empty in 3D, where a loop closes nothing off.</summary>
+    /// <summary>In an order that depends only on the state of the run. In 3D, where a loop closes nothing off, these are bubbles.</summary>
     public static List<Compartment> Find(Engine engine, MoleculeAnalysis analysis)
     {
         var loops = new List<(int[] wall, Vector2[] outline, double area)>();
         var found = new List<Compartment>();
-        if (engine.Dimensions == 3 || analysis.Loops == 0 || analysis.Largest < SmallestWall) return found;
+        if (engine.Dimensions == 3) return Bubbles.Find(engine, analysis);
+        if (analysis.Loops == 0 || analysis.Largest < SmallestWall) return found;
         int n = engine.AtomCount;
         var byId = Enumerable.Range(0, n).OrderBy(engine.Id).ToArray();
         // Atoms at the end of a chain lie on no loop, so most molecules are sorted out quickly.
@@ -140,7 +142,8 @@ public static class Compartments
 /// <param name="Id">Stays the same while the cell exists. When it divides, the part with more of its wall keeps it.</param>
 /// <param name="Mother">The cell from which it split off; 0 if it formed in another way.</param>
 /// <param name="In">The cell around it, or 0.</param>
-/// <param name="Wall">Number of atoms around its compartments.</param>
+/// <param name="Wall">Number of atoms around its compartments; in 3D, number of molecules in its wall.</param>
+/// <param name="Area">In 3D, the volume inside.</param>
 /// <param name="Molecules">Molecules in it, but not in a cell inside it.</param>
 /// <param name="Contents">Which ones, such as "EBSF x4 EBF x1".</param>
 /// <param name="Atoms">For each compartment, the number of an atom in its wall.</param>
@@ -150,6 +153,7 @@ public sealed record Cell(long Step, int Id, int Mother, int In, int Wall, doubl
 public sealed class CellRecord
 {
     readonly Dictionary<int, (int cell, int next)> wallOf = []; // atom id -> the cell to whose wall it belonged, and the next atom, going around with the cell on the left
+    readonly Dictionary<int, int> bubbleOf = [];                // in 3D: atom id -> the cell to whose wall it belongs
     readonly Dictionary<int, int> motherOf = [];                // of every cell so far
     int lastId;
 
@@ -164,6 +168,7 @@ public sealed class CellRecord
     public IReadOnlyList<Cell> Update(Engine engine, MoleculeAnalysis analysis)
     {
         var all = Compartments.Find(engine, analysis);
+        if (engine.Dimensions == 3) return UpdateBubbles(engine, analysis, all);
         var found = Group([.. all.Where(c => !IsGap(c, engine))], engine, analysis);
         var ids = new int[found.Count];
         foreach (var family in Enumerable.Range(0, found.Count).Where(c => found[c].origin > 0).GroupBy(c => found[c].origin))
@@ -177,6 +182,30 @@ public sealed class CellRecord
                 .OrderByDescending(m => m.count).ThenBy(m => m.name, StringComparer.Ordinal).Take(10).Select(m => $"{m.name} x{m.count}")),
             string.Join(' ', c.parts.Select(p => p.Atom))))]);
         Remember(engine, all, cellOf);
+        return Cells;
+    }
+
+    /// <summary>
+    /// A bubble is the cell from which most of its wall comes. If two join, only the larger one is still there. The atoms remember where
+    /// they came from, so that both are there again, and none is new, when a wall between them closes.
+    /// </summary>
+    IReadOnlyList<Cell> UpdateBubbles(Engine engine, MoleculeAnalysis analysis, List<Compartment> found)
+    {
+        var bonded = Enumerable.Range(0, engine.AtomCount).Where(i => engine.BondCount(i) > 0).Select(engine.Id).ToHashSet();
+        foreach (int atom in bubbleOf.Keys.Where(a => !bonded.Contains(a)).ToArray()) bubbleOf.Remove(atom);
+        var origin = found.Select(b => b.Wall.Select(a => bubbleOf.GetValueOrDefault(engine.Id(a))).Where(c => c > 0).GroupBy(c => c)
+            .Select(g => (cell: g.Key, count: g.Count())).OrderByDescending(v => v.count).ThenBy(v => v.cell).FirstOrDefault()).ToArray();
+        var ids = new int[found.Count];
+        foreach (var family in Enumerable.Range(0, found.Count).Where(b => origin[b].count > 0).GroupBy(b => origin[b].cell)) ids[family.MaxBy(b => origin[b].count)] = family.Key;
+        for (int b = 0; b < found.Count; b++)
+        {
+            if (ids[b] == 0) ids[b] = ++lastId;
+            foreach (int a in found[b].Wall)
+                if (bubbleOf.GetValueOrDefault(engine.Id(a)) is var before && (before == 0 || before == origin[b].cell)) bubbleOf[engine.Id(a)] = ids[b];
+        }
+        Add([.. found.Select((c, b) => new Cell(engine.Step, ids[b], motherOf.GetValueOrDefault(ids[b], origin[b].cell), c.In < 0 ? 0 : ids[c.In], c.Wall.Select(a => analysis.MoleculeOf[a]).Distinct().Count(),
+            Math.Round(c.Area, 1), c.Molecules, string.Join(' ', c.Contents.OrderByDescending(m => m.Value).ThenBy(m => m.Key, StringComparer.Ordinal).Take(10).Select(m => $"{m.Key} x{m.Value}")),
+            c.Atom.ToString(System.Globalization.CultureInfo.InvariantCulture)))]);
         return Cells;
     }
 
@@ -246,13 +275,18 @@ public sealed class CellRecord
                 for (int k = 0; k < c.Wall.Length; k++) wallOf[engine.Id(c.Wall[k])] = (cell, engine.Id(c.Wall[(k + 1) % c.Wall.Length]));
     }
 
-    /// <summary>Takes up an interrupted record.</summary>
+    /// <summary>Takes up an interrupted record. A cell that had joined another one by then gets a new number if it comes back.</summary>
     /// <param name="history">All lines so far. The last ones must describe the present state of the engine.</param>
     public static CellRecord Continue(IReadOnlyList<Cell> history, Engine engine)
     {
         var record = new CellRecord { lastId = history.Select(c => c.Id).DefaultIfEmpty(0).Max() };
         foreach (var moment in history.GroupBy(c => c.Step)) record.Add([.. moment]);
         if (record.Cells.Count == 0 || record.Cells[0].Step != engine.Step) record.Cells = [];
+        else if (engine.Dimensions == 3)
+        {
+            var ids = record.Cells.ToDictionary(c => int.Parse(c.Atoms), c => c.Id);
+            foreach (var b in Compartments.Find(engine, new MoleculeAnalysis(engine))) if (ids.TryGetValue(b.Atom, out int id)) foreach (int a in b.Wall) record.bubbleOf[engine.Id(a)] = id;
+        }
         else
             record.Remember(engine, Compartments.Find(engine, new MoleculeAnalysis(engine)),
                 record.Cells.SelectMany(c => c.Atoms.Split(' ').Select(a => (atom: int.Parse(a), c.Id))).ToDictionary(p => p.atom, p => p.Id));

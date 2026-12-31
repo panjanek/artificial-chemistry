@@ -219,7 +219,7 @@ public sealed class Renderer
                 foreach (var copy in Copies(at, 1))
                 {
                     float sharp = Sharpness(i, copy), clear = solid[i] * sharp;
-                    if (clear > 0.02f) Add(Shrink(i, copy, sharp), default, scene.Radius[i] * BallScale * Swell(solid[i], sharp) * size, scene.Color[i], Opacity(solid[i], sharp) * Math.Min(1, 2 * size), scene.Whole[i]);
+                    if (clear > 0.02f) Add(Shrink(i, copy, sharp), default, scene.Radius[i] * BallScale * Swell(solid[i], sharp) * size, scene.Color[i], Opacity(solid[i], sharp) * Math.Min(1, 2 * size), scene.Whole[i], 0, CutOf(i));
                     if (clear < 0.98f && view.Faint > 0 && view.UnusedSize > 0) AddSpot(copy, scene.Radius[i] * BallScale * view.UnusedSize, scene.Color[i] * (view.Faint * (1 - clear) * size), false);
                 }
             }
@@ -235,7 +235,7 @@ public sealed class Renderer
                     if (clear * sharp <= 0.02f) continue;
                     float length = size * growth / 2, r = StickRadius * (0.5f + 0.5f * growth) * thickness * size;
                     if (scene.Is3D) (length, r) = (length * sharp, r * Swell(clear, sharp));
-                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), heat < 0 ? BreakingColor : HotColor, Math.Min(1, Math.Abs(heat))), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom]);
+                    Add(Shrink(atom, copy, sharp), toPartner * length, r, Vector3.Lerp(Vector3.Lerp(scene.Color[atom], Colors.Neutral, 0.25f), heat < 0 ? BreakingColor : HotColor, Math.Min(1, Math.Abs(heat))), Opacity(clear, sharp) * Math.Min(1, 2 * size), scene.Whole[atom], 0, CutOf(atom));
                 }
             }
             foreach (var (at, strength, color) in scene.Flashes)
@@ -245,14 +245,18 @@ public sealed class Renderer
                 foreach (var copy in Copies(scene.Offset(centre, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, color * (0.6f * strength * Emphasis(atom)), true, true);
             if (scene.Outline.Length > 0) AddOutlines(solid);
 
-            // In 3D, molecules are kept in one piece and fade where they leave the box to come back on the other side.
+            // A bubble is cut through its own middle, wherever that is.
+            float CutOf(int atom) => view.Cut > 0 && scene.Bubble?[atom] is { } bubble ? Vector3.Transform(scene.Offset(centre, bubble), turn).Z : 0;
+
+            // In 3D, molecules and whole bubbles are kept in one piece and fade where they leave the box to come back on the other side.
             (Vector3 at, float size) Place(int i)
             {
                 if (!scene.Is3D) return (scene.Offset(centre, scene.Position[i]), 1);
-                var middle = scene.Offset(centre, scene.Middle[i]);
+                var whole = scene.Bubble?[i] ?? scene.Middle[i];
+                var middle = scene.Offset(centre, whole);
                 var share = Vector3.Abs(middle) * 2 / box;
                 float size = Math.Clamp((1 - Math.Max(share.X, Math.Max(share.Y, share.Z))) / 0.08f, 0, 1);
-                return (middle + size * (scene.Position[i] - scene.Middle[i]), size);
+                return (middle + size * (scene.Bubble?[i] is null ? scene.Position[i] - whole : scene.Offset(whole, scene.Position[i])), size);
             }
 
             // Something half visible still hides what is behind it. Therefore, things in 3D appear and disappear mainly by their size.
@@ -333,11 +337,11 @@ public sealed class Renderer
             if (sideX != 0 && sideY != 0) yield return at + new Vector3(sideX, sideY, 0);
         }
 
-        void Add(Vector3 at, Vector3 along, float r, Vector3 color, float opacity = 1, bool whole = false, float behind = 0)
+        void Add(Vector3 at, Vector3 along, float r, Vector3 color, float opacity = 1, bool whole = false, float behind = 0, float cutFrom = 0)
         {
             var a = Vector3.Transform(at, turn);
             var b = Vector3.Transform(at + along, turn);
-            if (view.Cut > 0 && scene.Is3D && !whole) r *= Math.Clamp((CutAt() - a.Z) / 0.7f, 0, 1);
+            if (view.Cut > 0 && scene.Is3D && !whole) r *= Math.Clamp((cutFrom + CutAt() - a.Z) / 0.7f, 0, 1);
             if (r <= 0 || opacity <= 0) return;
             float nearA = 1, nearB = 1;
             if (distance > 0)

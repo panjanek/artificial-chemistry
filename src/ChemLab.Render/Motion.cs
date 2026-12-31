@@ -13,10 +13,15 @@ public sealed record Look
     public IReadOnlyList<(string element, string color)> Paint { get; init; } = [];
     /// <summary>Molecules that contain the element get a line around them in this colour; the first entry that fits counts, and "own" is as for <see cref="Paint"/>.</summary>
     public IReadOnlyList<(string element, string color)> Outline { get; init; } = [];
-    /// <summary>2D: the inside of closed cells whose wall contains the element is filled softly with this colour; "own" as before. Cells without any molecule inside are then grey instead of having a colour of their own.</summary>
+    /// <summary>
+    /// The inside of closed cells whose wall contains the element is filled softly with this colour; "own" as before. Cells without any
+    /// molecule inside are then grey instead of having a colour of their own. In 3D, the walls of bubbles get the colour instead.
+    /// </summary>
     public IReadOnlyList<(string element, string color)> Fill { get; init; } = [];
     /// <summary>For the colour "own": the numbers of the cells at the beginning, by an atom of the wall. A cell then has the same colour in every shot of a run.</summary>
     public IReadOnlyDictionary<int, int> Cells { get; init; } = new Dictionary<int, int>();
+    /// <summary>In 3D: the record of the whole run, for the same purpose.</summary>
+    public IReadOnlyList<Cell> Bubbles { get; init; } = [];
     /// <summary>How much longer than usual a new bond is drawn at first, if it catches a free atom. It then pulls the atom in. This changes the picture only, not the simulation.</summary>
     public double Stretch { get; init; }
     /// <summary>
@@ -54,7 +59,9 @@ public sealed class Motion(Look look, Recipe recipe)
     /// For each bond, by how many boxes the paths of its atoms are apart. When atoms were far from each other shortly before, this is
     /// the only way to know on which side of the box they will meet.
     /// </param>
-    sealed record Topology(long Step, string Caption, (int a, int b)[] Bonds, Vector3[] Turns, float[] Solid, Vector3[] Color, Vector3[] Outline, (int[] wall, Vector3 color)[] Areas);
+    sealed record Topology(long Step, string Caption, (int a, int b)[] Bonds, Vector3[] Turns, float[] Solid, Vector3[] Color, Vector3[] Outline, (int[] wall, Vector3 color)[] Areas, Skins? Skins);
+    /// <summary>For each atom the bubble to which it belongs, or -1, and for each bubble its colour, if it has one.</summary>
+    sealed record Skins(long Step, int[] BubbleOf, Vector3?[] Color, bool[] IsWall);
 
     /// <summary>A bond that breaks, and the atoms on both sides if nothing else connects them.</summary>
     sealed class Parting(int a, int b, int picture, float strength, float clear, int[] sideA, int[] sideB)
@@ -165,7 +172,8 @@ public sealed class Motion(Look look, Recipe recipe)
             for (int p = 0; p < outline.Length; p++) if (outline[p].element == engine.ElementOf(i)) outlined[m] = Math.Min(outlined[m], p);
             for (int p = 0; p < fill.Length; p++) if (fill[p].element == engine.ElementOf(i)) filled[m] = Math.Min(filled[m], p);
         }
-        var cells = fill.Length == 0 ? [] : Compartments.Find(engine, analysis);
+        var cells = fill.Length == 0 || is3D ? [] : Compartments.Find(engine, analysis);
+        if (is3D && fill.Length > 0 && (skins is null || Math.Abs(engine.Step - skins.Step) >= SkinSteps)) skins = FindSkins(engine, analysis);
         int[] number = paint.Concat(outline).Concat(fill).Any(p => p.color is null) ? Number(engine, analysis, firstId, [.. cells.Select(c => analysis.MoleculeOf[c.Wall[0]])]) : firstId;
 
         var alive = cells.Where(c => c.Molecules > 0 || cells.Any(inner => inner.In >= 0 && cells[inner.In] == c)).Select(c => analysis.MoleculeOf[c.Wall[0]]).ToHashSet();
@@ -189,6 +197,7 @@ public sealed class Motion(Look look, Recipe recipe)
                 _ => palette[engine.ElementOf(i)],
             };
             color[id] = bonded && painted[molecule] < int.MaxValue ? Vector3.Lerp(own, paint[painted[molecule]].color ?? Own(molecule), 0.8f) : own;
+            if (skins is not null && skins.IsWall[id] && skins.Color[skins.BubbleOf[id]] is { } skin) color[id] = Vector3.Lerp(color[id], skin, SkinShare);
             if (bonded && outlined[molecule] < int.MaxValue) around[id] = outline[outlined[molecule]].color ?? Own(molecule);
             for (int k = 0; k < engine.BondCount(i); k++)
                 if (engine.Id(engine.Bond(i, k)) is var partner && partner > id) bonds.Add((id, partner));
@@ -211,7 +220,56 @@ public sealed class Motion(Look look, Recipe recipe)
         }
         var areas = cells.Where(c => filled[analysis.MoleculeOf[c.Wall[0]]] < int.MaxValue).OrderByDescending(c => c.Area)
             .Select(c => (c.Wall.Select(engine.Id).ToArray(), fill[filled[analysis.MoleculeOf[c.Wall[0]]]].color ?? Own(analysis.MoleculeOf[c.Wall[0]]))).ToArray();
-        pictures[now] = new(engine.Step, Scene.MakeCaption(engine, analysis), [.. bonds], [.. bonds.Select(b => at[b.Item2] - at[b.Item1] - Offset(at[b.Item1], at[b.Item2]))], solid, color, around, areas);
+        pictures[now] = new(engine.Step, Scene.MakeCaption(engine, analysis), [.. bonds], [.. bonds.Select(b => at[b.Item2] - at[b.Item1] - Offset(at[b.Item1], at[b.Item2]))], solid, color, around, areas, skins);
+    }
+
+    /// <summary>Bubbles change slowly, so they are not looked for in every picture. A new middle takes a while to become the middle, so that nothing jumps when a cell divides.</summary>
+    const int SkinSteps = 100;
+    const float SkinShare = 0.75f, SkinPace = 0.05f;
+    Skins? skins;
+    Vector3?[] bubbleMiddle = [];
+
+    Skins FindSkins(Engine engine, MoleculeAnalysis analysis)
+    {
+        int n = engine.AtomCount;
+        var found = Bubbles.Find(engine, analysis, out int[] bubbleOf);
+        // The numbers come from the record of the run: a bubble has the number that it has at the next recorded moment or, if it has divided by then, the one it had before.
+        long next = look.Bubbles.Where(c => c.Step >= engine.Step).Select(c => c.Step).DefaultIfEmpty(long.MaxValue).Min(), last = look.Bubbles.Where(c => c.Step <= engine.Step).Select(c => c.Step).DefaultIfEmpty(-1).Max();
+        var bubbleOfId = new int[n];
+        var isWall = new bool[n];
+        for (int i = 0; i < n; i++) bubbleOfId[engine.Id(i)] = bubbleOf[i];
+        var walls = found.SelectMany(b => b.Wall).Select(a => analysis.MoleculeOf[a]).ToHashSet();
+        for (int i = 0; i < n; i++) isWall[engine.Id(i)] = walls.Contains(analysis.MoleculeOf[i]);
+        int[] NumbersAt(long step, int b) => [.. look.Bubbles.Where(c => c.Step == step && bubbleOfId[int.Parse(c.Atoms)] == b).Select(c => c.Id).Order()];
+        var color = new Vector3?[found.Count];
+        for (int b = 0; b < found.Count; b++)
+        {
+            var element = engine.ElementOf(found[b].Wall[0]);
+            var entry = fill.Where(f => f.element == element).ToArray();
+            if (entry.Length == 0) continue;
+            int[] later = NumbersAt(next, b), numbers = later.Length == 1 ? later : [.. NumbersAt(last, b), .. later];
+            color[b] = entry[0].color ?? (found[b].Molecules == 0 ? EmptyColor : Colors.Distinct(numbers.FirstOrDefault(b + 1)));
+        }
+        return new(engine.Step, bubbleOfId, color, isWall);
+    }
+
+    /// <summary>The middle of each bubble, for each of its atoms, as it is drawn.</summary>
+    Vector3?[]? BubbleMiddles(Skins? skins, Vector3[] at)
+    {
+        if (skins is null) return null;
+        if (bubbleMiddle.Length == 0) bubbleMiddle = new Vector3?[at.Length];
+        int count = skins.Color.Length;
+        var (first, sum, size) = (new Vector3?[count], new Vector3[count], new int[count]);
+        for (int i = 0; i < at.Length; i++)
+        {
+            if (!skins.IsWall[i] || skins.BubbleOf[i] is not (>= 0 and var b)) continue;
+            var from = first[b] ??= at[i];
+            sum[b] += Offset(from, at[i]);
+            size[b]++;
+        }
+        for (int i = 0; i < at.Length; i++)
+            bubbleMiddle[i] = skins.BubbleOf[i] is >= 0 and var b && first[b] is { } from ? from + sum[b] / size[b] is var middle && bubbleMiddle[i] is { } before ? before + SkinPace * Offset(before, middle) : middle : null;
+        return (Vector3?[])bubbleMiddle.Clone();
     }
 
     /// <summary>
@@ -375,7 +433,7 @@ public sealed class Motion(Look look, Recipe recipe)
             for (int i = 0; i < line.Length; i++) line[i] = i == 0 ? place[a.wall[0]] : line[i - 1] + Offset(place[a.wall[i - 1]], place[a.wall[i]]);
             return (line, a.color);
         }).ToArray();
-        return new Scene(here.Step, is3D, box, here.Caption, place, middle, radius, color, solid, whole, [.. ends], [.. growing], glow) { Outline = around, Rings = rings, Areas = areas };
+        return new Scene(here.Step, is3D, box, here.Caption, place, middle, radius, color, solid, whole, [.. ends], [.. growing], glow) { Outline = around, Rings = rings, Areas = areas, Bubble = BubbleMiddles(here.Skins, place) };
     }
 
     /// <summary>Seconds in which an atom lights up before it is caught, and in which the ring around a new bond spreads.</summary>

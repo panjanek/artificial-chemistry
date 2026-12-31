@@ -62,7 +62,7 @@ A recipe is a JSON file; comments are allowed and misspelled entries are reporte
 }
 ```
 
-Units: atom diameter 1, atom mass 1, and energies in units of the temperature. `tension` above 1 makes chains pull themselves straight a little, which keeps walls smooth. An element can have its own `stiffness` and `tension`: they apply where one of its atoms is the middle one. With `"freeAttraction": 0`, only atoms that have reacted (state above 0) attract others, so that free atoms do not cover a sticky surface.
+Units: atom diameter 1, atom mass 1, and energies in units of the temperature. `tension` above 1 makes chains pull themselves straight a little, which keeps walls smooth. An element can have its own `stiffness` and `tension`: they apply where one of its atoms is the middle one. It can also have its own `friction`, for its atoms that have reacted: more friction makes a structure hard to push along. With `"freeAttraction": 0`, only atoms that have reacted (state above 0) attract others, so that free atoms do not cover a sticky surface.
 
 ### Rules
 
@@ -101,7 +101,7 @@ Each run gets a folder, by default `runs/<name>-s<seed>`:
 | `metrics.csv` | Free atoms, bonds, molecule sizes, loops, rings, reactions and temperature over time |
 | `species.csv` | The most common molecules over time |
 | `family.csv` | Births and ends of molecules that were built on a parent |
-| `cells.csv` | Closed cells over time: size, contents, mother, and the cell around them. Only in 2D, and only if there are any |
+| `cells.csv` | Closed cells over time: size, contents, mother, and the cell around them, if there are any. In 3D, `wall` is the number of molecules in the wall, and `area` is the volume inside |
 | `recipe.json` | The exact settings used |
 | `snapshots/` | Complete states; the last one is always saved |
 | `sheet.png` | Overview of the run. After `resume` it shows the added part; `chemlab sheet` draws all of it |
@@ -136,9 +136,11 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 `"outside": true` places molecules anywhere except in rings and shells. Recipes 24 and 25 use this for particles that destroy a genome outside of a cell.
 
-In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds, so `cells.csv` does not count it.
+In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollow ball with a wall of two layers of these chains, as in [recipe 20](recipes/20-cell-3d.json). Attraction holds it together, not bonds. `cells.csv` therefore finds these bubbles in another way: all chains of the kind that the shell is made of are one wall if their last atoms touch, and every space that such a wall encloses is the inside of a cell. Two cells that lie against each other may share a wall. Openings of up to about two atoms count as closed, because hardly anything gets through them. Torn bubbles, drops and flat pieces do not count.
 
-[Recipe 25](recipes/25-dividing-cell-3d.json) is such a ball that grows and divides. Its genome makes new lipids and marks some of them. On the outside, marks start a thread that grows straight on around the cell. When its ends meet, a messenger runs along it to find out if it is a closed ring. Only a closed ring contracts, and it cuts the ball in two. This is a large simulation of about 39,000 atoms; the division comes at about step 33,500 of 60,000.
+[Recipe 25](recipes/25-dividing-cell-3d.json) is such a ball that grows and divides. Its genome makes new lipids and marks some of them. On the outside, marks start a thread that grows straight on around the cell. When its ends meet, a messenger runs along it to find out if it is a closed ring. Only a closed ring contracts, and it cuts the ball in two. This is a large simulation of about 39,000 atoms; `cells.csv` reports two cells from step 31,000 of 60,000 on, and the neck is cut at about 33,500.
+
+The cells of [recipe 26](recipes/26-generations-3d.json) live on for several generations. Compared with recipe 25, the genome works more slowly, so that the wall stays smooth. It also makes particles that press the wall outwards from inside, and threads are checked more carefully before they contract. In eight runs all cells divided, and their families had 2 to 4 cells with a working genome after 90,000 steps. Later the space gets crowded, and in most runs walls then open between neighbours. Daughters get different numbers of strands, and those with more of them grow faster. This is the largest recipe, with 215,000 atoms: it takes about an hour on two cores.
 
 ## Exploring
 
@@ -234,7 +236,7 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 | `--outline "G=#f43f5e,B=#a3e635"` | Draw a line around each molecule that contains G or B, so that families can be told apart although every atom has its own colour |
 | `--stretch 1.3` | Draw a bond that catches a free atom long and glowing at first, and let it pull the atom in. This changes the picture only |
 | `--snap 1.4` | Draw a bond that breaks in red, and let its two sides jump apart for a moment. This changes the picture only as well |
-| `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey |
+| `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey. In 3D, the walls of bubbles get these colours, and `--cut` opens each bubble in its own middle |
 | `--reactions all` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe. `--reactions 5-37` shows it from second 5 to 37 |
 | `--count "G=predators,B=prey"` | A box with the number of molecules that contain G or B, and how it changes. `cells=cells` counts closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. Both boxes use the same corner |
 | `--cut 1`, `--open H,T` | 3D: cut away the front half, here only of atoms H and T, to look into a bubble |
@@ -257,6 +259,7 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 | [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions, until predators outnumber their prey |
 | [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane; copying strands inside a bubble of it, until it bursts |
 | [8-dividing-cell-3d](films/8-dividing-cell-3d.json) | A bubble whose genome makes its wall and the ring that divides it, next to an empty bubble |
+| [9-generations-3d](films/9-generations-3d.json) | One cell in 3D becomes a family of several generations. Every cell has its own colour |
 
 ```powershell
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --out videos/1-replicator.mp4

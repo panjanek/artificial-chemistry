@@ -379,6 +379,90 @@ public class CellTests
         }
     }
 
+    /// <summary>A recipe whose shells consist of H-T-T, but without any.</summary>
+    static Recipe BubbleRecipe() => Recipe.Parse("""
+        { "space": { "dim": 3, "size": [50, 50, 50] }, "elements": { "H": { "count": 0 }, "T": { "count": 0 }, "A": { "count": 0 } }, "molecules": [ { "shell": "H1-T1-T1", "size": 100, "count": 0 } ] }
+        """);
+
+    /// <summary>Balls with a wall of two layers and one strand in the middle of each. The atoms always have the same numbers.</summary>
+    static Engine Balls(Recipe recipe, params (float x, float radius, Func<Vector3, bool> open)[] balls)
+    {
+        var at = new List<Vector3>();
+        var elements = new List<int>();
+        var bonds = new List<(int, int)>();
+        void Pair(int element, Vector3 a, Vector3 b)
+        {
+            bonds.Add((at.Count, at.Count + 1));
+            at.AddRange([a, b]);
+            elements.AddRange([element, element]);
+        }
+        foreach (var (x, radius, open) in balls)
+        {
+            int size = (int)(11 * radius * radius);
+            for (int k = 0; k < size; k++)
+            {
+                float z = 1 - (2 * k + 1f) / size, r = MathF.Sqrt(1 - z * z);
+                var (sin, cos) = MathF.SinCos(k * 2.399963f);
+                var d = new Vector3(cos * r, sin * r, z);
+                if (open(d)) d = -d; // to the other side, so that all atoms keep their numbers
+                Pair(1, new Vector3(x, 0, 0) + (radius - 0.5f) * d, new Vector3(x, 0, 0) + (radius + 0.5f) * d);
+            }
+            Pair(2, new(x - 0.5f, 0, 0), new(x + 0.5f, 0, 0));
+        }
+        var centre = at.Aggregate(Vector3.Zero, (a, p) => a + p) / at.Count;
+        return new Engine(recipe, 1, [new Specimen("", "", [.. elements], [.. elements.Select(_ => 1)], [.. at.Select(p => p - centre)], [.. bonds])]);
+    }
+
+    static bool Closed(Vector3 _) => false;
+
+    [Test]
+    public void OnlyClosedBubblesAreCells()
+    {
+        using var closed = Balls(BubbleRecipe(), (0, 8, Closed));
+        var bubble = Compartments.Find(closed, new MoleculeAnalysis(closed)).Single();
+        Assert.That(bubble.Contents, Is.EqualTo(new Dictionary<string, int> { ["AA"] = 1 }));
+        Assert.That(bubble.Wall, Has.Length.EqualTo(2 * 11 * 64));
+        Assert.That(bubble.Area, Is.EqualTo(4 / 3.0 * Math.PI * Math.Pow(8 - 0.5 - 1.5, 3)).Within(15).Percent, "the volume that is not covered by the wall");
+        using var cup = Balls(BubbleRecipe(), (0, 8, d => d.Z > 0.8f));
+        Assert.That(Compartments.Find(cup, new MoleculeAnalysis(cup)), Is.Empty);
+        using var nested = Balls(BubbleRecipe(), (0, 12, Closed), (1, 5, Closed));
+        var both = Compartments.Find(nested, new MoleculeAnalysis(nested));
+        Assert.That(both.Select(b => (b.Wall.Length, b.In)), Is.EquivalentTo(new[] { (2 * 11 * 144, -1), (2 * 11 * 25, both.FindIndex(b => b.Wall.Length == 2 * 11 * 144)) }));
+    }
+
+    [Test]
+    public void ABubbleThatDividesHasADaughterAlsoIfTheyShareAWall([Values] bool interrupted)
+    {
+        var recipe = BubbleRecipe();
+        var record = new CellRecord();
+        var history = new List<Cell>();
+        void Look(float distance)
+        {
+            bool joined = distance < 11; // then both are open where they meet
+            using var e = Balls(recipe, (0, 8, d => joined && d.X > 0.8f), (distance, 6, d => joined && d.X < -0.6f));
+            history = [.. history.Select(c => c with { Step = c.Step - 1 }), .. record.Update(e, new MoleculeAnalysis(e))]; // every engine here is at step 0
+            if (interrupted && !joined) record = CellRecord.Continue(history, e); // the history says nothing about a cell that has joined another
+        }
+        void Two(string message)
+        {
+            var cells = record.Cells.OrderBy(c => c.Id).ToArray();
+            Assert.That(cells.Select(c => (c.Id, c.Mother, c.Contents)), Is.EqualTo(new[] { (1, 0, "AA x1"), (2, 1, "AA x1") }), message);
+            Assert.That(cells[0].Wall, Is.EqualTo(11 * 64).Within(5).Percent, message);
+            Assert.That(cells.Sum(c => c.Wall), Is.EqualTo(11 * (64 + 36)), message);
+            Assert.That((record.Divisions, record.Complete), Is.EqualTo((1, 1)), message);
+        }
+        Look(10);
+        Assert.That(record.Cells.Select(c => (c.Id, c.Mother, c.Wall, c.Contents)), Is.EqualTo(new[] { (1, 0, 11 * (64 + 36), "AA x2") }));
+        Look(12);
+        Two("the walls hang together, but there are two closed insides");
+        Look(20);
+        Two("apart");
+        Look(10);
+        Assert.That(record.Cells.Select(c => c.Id), Is.EqualTo(new[] { 1 }));
+        Look(20);
+        Two("the same two as before");
+    }
+
     [TestCase("""{ "dim": 2, "size": [40, 40] }""", 1000, "\"A1-A1\"", "three dimensions")]
     [TestCase("""{ "dim": 3, "size": [40, 40, 40] }""", 20, "\"A1-A1\"", "at least 100")]
     [TestCase("""{ "dim": 3, "size": [15, 40, 40] }""", 1000, "\"A1-A1\"", "needs a box")]
@@ -388,6 +472,16 @@ public class CellTests
     {
         using var e = new Engine(Recipe.Parse($$"""{ "space": {{space}}, "elements": { "A": { }, "T": { } }, "molecules": [ { "shell": "A1-T1-T1", "size": {{size}}, "inside": [ {{inside}} ] } ] }"""), 1);
     })!.Message, Does.Contain(message));
+
+    [Test]
+    public void ManyMoleculesInAShellLieSideBySide()
+    {
+        using var e = new Engine(Recipe.Parse("""{ "space": { "dim": 3, "size": [40, 40, 40] }, "elements": { "A": { }, "T": { } }, "molecules": [ { "shell": "A1-T1-T1", "size": 2000, "inside": [ { "structure": "A2-A2-A2", "count": 40 } ] } ] }"""), 1);
+        var inside = Enumerable.Range(0, e.AtomCount).Where(i => e.StateOf(i) == 2).ToArray();
+        Assert.That(inside, Has.Length.EqualTo(120));
+        Assert.That(from i in inside from j in inside where i < j && Vector3.Distance(e.Position(i), e.Position(j)) < 0.9f select (i, j), Is.Empty);
+        Assert.That(Compartments.Find(e, new MoleculeAnalysis(e)).Single().Contents.Values, Is.EqualTo(new[] { 40 }));
+    }
 
     [Test]
     public void OnlyRingsHaveAnInside() => Assert.That(Assert.Throws<RecipeException>(() => Recipe.Parse("""

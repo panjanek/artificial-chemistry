@@ -247,12 +247,18 @@ public sealed unsafe partial class Engine : IDisposable
             int outside = (int)MathF.Round(molecule.Size * (radius + half) * (radius + half) / (2 * (radius * radius + half * half)));
             Layer(outside, 1);
             Layer(molecule.Size - outside, -1);
-            for (int k = 0; k < contents.Length; k++)
+            // The contents lie in one column, or if that is too high, side by side in all directions, from the middle outwards.
+            float longest = contents.Select(c => (c.Length - 1) * spacing).DefaultIfEmpty(0).Max();
+            bool Fits(Vector3 middle, float length) => (middle with { X = MathF.Abs(middle.X) + length / 2 }).Length() <= hollow;
+            Vector3[] places = [.. contents.Select((_, k) => new Vector3(0, 1.5f * (k - (contents.Length - 1) / 2f), 0))];
+            if (!contents.Zip(places).All(c => Fits(c.Second, (c.First.Length - 1) * spacing)))
             {
-                float height = 1.5f * (k - (contents.Length - 1) / 2f), length = (contents[k].Length - 1) * spacing;
-                if (height * height + length * length / 4 > hollow * hollow) throw new RecipeException($"{contents.Length} molecules do not fit into a shell of {molecule.Size} chains");
-                Chain(contents[k], centre + new Vector3(-length / 2, height, 0), Vector3.UnitX);
+                int reach = (int)(hollow / 1.5f);
+                var steps = Enumerable.Range(-reach, 2 * reach + 1).ToArray();
+                places = [.. from x in steps from y in steps from z in steps let at = new Vector3(x * (longest + 1.5f), y * 1.5f, z * 1.5f) where Fits(at, longest) orderby at.LengthSquared() select at];
+                if (places.Length < contents.Length) throw new RecipeException($"{contents.Length} molecules do not fit into a shell of {molecule.Size} chains");
             }
+            for (int k = 0; k < contents.Length; k++) Chain(contents[k], centre + places[k] - (contents[k].Length - 1) * spacing / 2 * Vector3.UnitX, Vector3.UnitX);
 
             // Points on a spiral from pole to pole are spread evenly over a sphere.
             void Layer(int count, int side)

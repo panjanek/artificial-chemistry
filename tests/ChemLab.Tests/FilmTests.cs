@@ -263,6 +263,41 @@ public class FilmTests
         Assert.That(touched, Is.GreaterThan(5), "the area around another molecule is at the same place");
     }
 
+    [Test]
+    public void EachBubbleHasItsColourAndIsCutInItsOwnMiddle()
+    {
+        var recipe = Recipe.Parse("""
+            { "space": { "dim": 3, "size": [60, 30, 30] }, "elements": { "H": { "color": "#0000ff" }, "T": { "color": "#0000ff" }, "A": { "color": "#ff0000" } },
+              "attraction": [ { "between": ["T", "T"], "strength": 0.91, "range": 1.6 } ],
+              "molecules": [ { "shell": "H1-T1-T1", "size": 1800, "inside": [ { "structure": "A1-A1-A1", "count": 4 } ] }, { "shell": "H1-T1-T1", "size": 1800 } ] }
+            """);
+        var look = new Look { Fill = [("T", "own")], Open = ["H", "T"], Smoothness = 0 };
+        var scene = Film(recipe, [0, 1], look with { Bubbles = [new Cell(0, 5, 0, 0, 1800, 1, 4, "AAA x4", "0")] }).scenes[0];
+        using var e = new Engine(recipe, 1);
+        var found = Bubbles.Find(e, new MoleculeAnalysis(e), out int[] bubbleOf);
+        Assert.That(found.Select(b => b.Molecules), Is.EqualTo(new[] { 4, 0 }));
+        for (int i = 0; i < e.AtomCount; i++)
+        {
+            Assert.That(bubbleOf[i], Is.InRange(0, 1));
+            if (e.ElementOf(i) == 2) continue;
+            var expected = Vector3.Lerp(Colors.FromHex("#0000ff"), bubbleOf[i] == 0 ? Colors.Distinct(bubbleOf[Enumerable.Range(0, e.AtomCount).First(k => e.Id(k) == 0)] == 0 ? 5 : 1) : Colors.FromHex("#5b6b80"), 0.75f);
+            Assert.That(Vector3.Distance(scene.Color[e.Id(i)], expected), Is.LessThan(0.01f));
+        }
+        // The two are behind each other. Cut open, the strands in the first one can be seen, even if the middle of the picture is in front of it or behind it.
+        var middle = scene.Bubble![e.Id(found[0].Wall[0])]!.Value;
+        int Red(float yaw, float cut, Vector3 centre)
+        {
+            var picture = new Renderer().Draw(scene, new View { Width = 300, Height = 300, Centre = centre, Zoom = 2, Yaw = yaw, Pitch = 0, Glow = 0, Faint = 0, Frame = false, Cut = cut });
+            return Enumerable.Range(0, 300 * 300).Count(k => picture[k % 300, k / 300] is var (r, g, b) && r > 60 && r > 2 * b && r > 2 * g);
+        }
+        foreach (float shift in new[] { -12f, 0, 12 })
+        {
+            var centre = middle + new Vector3(shift, 0, 0);
+            Assert.That(Red(90, 0, centre) + Red(-90, 0, centre), Is.LessThan(20), "closed");
+            Assert.That(Math.Max(Red(90, 1, centre), Red(-90, 1, centre)), Is.GreaterThan(100), "open"); // from one of the sides, the other bubble is in front of it
+        }
+    }
+
     static Recipe TwoRings(int strands) => Make("""
         "M": { "count": 0, "color": "#ffffff" }, "E": { "count": 0, "color": "#ffffff" }
         """, molecules: $$"""{ "ring": "M1", "size": 24, "inside": [ { "structure": "E1-E1", "count": {{strands}} } ] }, { "ring": "M1", "size": 24 }""", size: 30);

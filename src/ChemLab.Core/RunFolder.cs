@@ -14,7 +14,7 @@ namespace ChemLab;
 /// <item><c>metrics.csv</c> overall numbers over time</item>
 /// <item><c>species.csv</c> the most common molecules over time</item>
 /// <item><c>family.csv</c> births and ends of copied molecules, with their parents</item>
-/// <item><c>cells.csv</c> closed compartments over time, if there are any (2D only)</item>
+/// <item><c>cells.csv</c> closed compartments over time, if there are any</item>
 /// <item><c>snapshots/</c> complete states, always including the last one</item>
 /// <item><c>sheet.png</c>, <c>frames/</c>, <c>video.mp4</c> pictures, drawn by ChemLab.Render</item>
 /// </list>

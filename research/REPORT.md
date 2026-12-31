@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -938,7 +938,7 @@ What to keep in mind:
 - **The numbers of the last rules come from few runs.** I changed the rules until about half of the cells divided, and then counted anew with fixed rules, but only twelve runs.
 - **A ring can still be mistaken.** If both ends of a thread run into the thread itself at about the same time, the messenger from one end finds the joint of the other one, and takes this for a closed ring. The thread then falls apart, and nothing is cut. Film 8 shows it: a first thread of 107 blocks is lost in this way at step 37,300. Then two new threads start, meet, become one, and close to the ring that divides the cell.
 - **Oil gathers in one drop inside the cell** in some runs.
-- **A second generation begins, but it does not live on.** Threads start on both daughters soon after the first division. I let seeds 3 and 6 of the first table run on to step 110,000. In seed 6 one daughter divided again at about step 82,500, into 3,192 lipids with 65 strands and 366 lipids without any. In seed 3 a small part of 583 lipids came off at about 97,500 and joined again, and at 105,000 the two cells had merged, with many strands outside. By then loose atoms were running out: about 7,500 of the 8,000 lipids that this space has heads for. More generations need more space and material, and rings that close nearer to the middle of small cells.
+- **A second generation begins, but it does not live on.** Threads start on both daughters soon after the first division. I let seeds 3 and 6 of the first table run on to step 110,000. In seed 6 one daughter divided again at about step 82,500, into 3,192 lipids with 65 strands and 366 lipids without any. In seed 3 a small part of 583 lipids came off at about 97,500 and joined again, and at 105,000 the two cells had merged, with many strands outside. By then loose atoms were running out: about 7,500 of the 8,000 lipids that this space has heads for. More generations need more space and material, and rings that close nearer to the middle of small cells. Section 22 has cells that live on.
 
 ### Larger spaces
 
@@ -952,3 +952,103 @@ The films now use larger spaces, which also changed what happens in them:
 
 - `where a + c > 2`: a distance that the outer two atoms of a rule must at least have.
 - `stiffness` and `tension` per element, and `freeAttraction`, see the README. With `freeAttraction` 0, loose atoms do not stick to a wall that attracts building blocks.
+
+## 22. Cells in 3D that live for several generations
+
+Section 21 ended with a cell that divides once. Its daughters did not live on: they merged, tore open, or never divided. In [recipe 26](../recipes/26-generations-3d.json) they do, and one cell becomes a family.
+
+![Cells of two runs, from film 9: one cell with its genome divides into two and then four; in the other run, there are five cells at the end, and one of them is empty](media/generations-3d.png)
+
+The recipe has the same parts as recipe 25. It starts with one cell of 4,500 wall molecules and 32 strands `EBSF`, in a space of 90 x 66 x 66 with about 215,000 atoms.
+
+### What was in the way
+
+Slices through the walls, and replays of single moments, showed the causes. They turned out to be connected:
+
+| What went wrong | Why | What helped |
+|---|---|---|
+| Walls crumpled, tore at the old neck, and daughters merged | The cell doubled its wall in about 20,000 steps, but one attempt of a ring takes about 10,000. Unfinished wall molecules, tails without a head, gathered in drops, and these held the wall open: 78 of them in a whole cell, 680 after a division | The genome works at half speed. Unfinished molecules fall apart again (0.001 per round) |
+| The wall could not follow the ring and folded inwards | Too much friction with the surroundings, which are not simulated as moving with it | `friction` 0.3 instead of 1 |
+| Too soft, a cell creases; too firm, the ring slides off to one side | Particles inside press the wall outwards. The number per wall molecule decides | The genome makes particles that cannot get out (0.027 per round and strand, and they fall apart with 0.002) |
+| Cells became firmer from generation to generation | Strands copied themselves faster than they made wall: 140 wall molecules per strand at the start, 80 after 60,000 steps | Copying is a third slower, so that the two keep pace |
+| A thread was taken for a ring, and fell apart | Three threads had tied onto each other within 200 steps, and the messenger from one joint took the next joint for its own | The messenger waits at a joint (0.002 per round, 2,500 steps on average). The joint of a stranger falls apart within a few hundred steps, and then the messenger walks on |
+| Threads went around the cell two or three times before they closed | The two ends passed each other side by side | An end also ties on through one loose block in between |
+| Threads destroyed each other | A thread that runs into another one falls apart, and there were three or four at a time | Fewer marks, so that there is usually one thread |
+| Strands got through at the neck while it was cut | Not certain. A ring of 60 blocks contracts in about 5,000 steps, and the wall has little time to close behind it | Atoms of the thread feel 10 instead of 0.3 friction, as if they were anchored, and the ring takes about twice as long. This is new in the program |
+
+The first line cost the most time, because I looked for the cause in the place where the wall tore. Weaker attraction, a coat on the outer heads, fewer particles outside and a slower motor changed nothing. All cells that did not divide had smooth walls, so I took the division for the cause, and not the growth.
+
+The last line began as a mistake. Many divisions are uneven, and I took it that rings slide to one side while they contract. So I gave the thread more friction, and the next four runs divided better. A direct test then showed that this was not the reason. I took four rings that had just closed, and let each of them contract with and without the extra friction. The plane of a ring divides the wall in two, and the table gives the share of the smaller side:
+
+| Ring | When closed | Friction 0.3: end of the contraction | Friction 10: end of the contraction |
+|---|---|---|---|
+| 1 | 39% | 37% | 38% |
+| 2 | 28% | 30% | 29% |
+| 3 | 22% | 23% | 20% |
+| 4 | 47% | 47% | 47% |
+
+A ring cuts where it closed, with or without the friction. What does differ: from the same four starting states, strands had passed from one cell to the other in three of four runs without the friction (11, 7 and 2 strands within 50,000 steps), and in none with it. These are few runs, so I keep the friction without being sure of the reason.
+
+Where a ring closes is chance: a thread is not stiff enough to come back exactly to its start after one lap. I tried two ways to centre it, a ring that first grows and threads that age faster, and neither helped. So daughters differ in size, and the smallest ones get few strands or none.
+
+### How often it works
+
+The recipe as it is, eight runs of 120,000 steps from the start. I chose the numbers of the rules with other runs, and then counted these eight without another change:
+
+| Seed | First division at step | Smaller part of the wall | Divisions up to step 90,000, and those with more than 4 strands on both sides | Cells with more than 4 strands at 60,000 | at 90,000 | at 120,000 | Strands that crossed up to 60,000 | up to 90,000 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 40,000 | 29% (14 of 55 strands) | 3, 3 | 3 | 3 | 2 | 0 | 7 |
+| 2 | 32,000 | 41% (22 of 54 strands) | 7, 3 | 3 | 4 | 3 | 5 | 27 |
+| 3 | 19,000 | 18% (4 of 45 strands) | 3, 1 | 1 | 2 | 4 | 4 | 5 |
+| **4 (the default)** | 55,000 | 15% (4 of 74 strands) | 3, 2 | 1 | 3 | 4 | 0 | 0 |
+| 5 | 24,000 | 43% (18 of 52 strands) | 14, 3 | 1 | 2 | 2 | 23 | 52 |
+| 6 | 34,000 | 32% (13 of 58 strands) | 3, 3 | 2 | 2 | 2 | 0 | 35 |
+| 7 | 25,000 | 42% (20 of 46 strands) | 4, 3 | 2 | 4 | 4 | 1 | 94 |
+| 8 | 25,000 | 45% (17 of 44 strands) | 8, 4 | 4 | 4 | 7 | 0 | 108 |
+
+![Size of every cell over time in two of the runs](media/generations-tree.png)
+
+- **All eight cells divided.** With recipe 25, nine of twelve had. In six of the eight, the smaller part got 29 to 45% of the wall and 13 to 22 strands; in the other two only four strands.
+- **The families live on.** At step 90,000, each has 2 to 4 cells with more than four strands. In seeds 1, 2, 4 and 7, one of them or more is a granddaughter of the first cell, and in seed 8 this comes later, with 11 strands at step 120,000. Great-granddaughters appeared in five families, but with few strands.
+- **Neighbours still mix sometimes.** "Crossed" counts strands that were in one cell and are in another one 1,000 steps later. Up to step 60,000 this is rare except in seed 5, where the two cells were one again at step 40,000, and the smaller one came back without strands. Later the cells fill the space and press on each other, walls open where they touch, and two cells are one for a while, or for good. By step 120,000, one strand had crossed in seed 4 and 417 in seed 2. Some of the later divisions are therefore cells that had joined and come apart again: they are the jumps in the right half of the picture.
+- **After about 100,000 steps the space is full.** Of 34,000 loose heads, 23,000 to 28,000 are left at step 60,000, 15,000 to 21,000 at step 90,000, and 5,500 to 11,300 at the end.
+
+| Genome | Wall molecules after 60,000 steps | Threads | Divisions |
+|---|---|---|---|
+| None | 4,500 | none | 0 |
+| Without B (`ESF`) | 4,499, although the strands grew to 66 | none | 0 |
+| Without S (`EBF`) | 12,390 | none | 0 |
+| Complete, but no material for threads | 9,901 | none | 0 |
+| **Complete, seed 8** | **14,216 in four cells** | **yes** | **3** |
+
+These are single runs with the same seed. Without S the cell only got larger, and at the end its wall tore open.
+
+### Cells with more genome grow faster
+
+Daughters get their strands by chance, between none and more than half. This makes a difference that nobody has written into a rule. For all eight runs, up to step 90,000, I took every stretch of 8,000 steps in which a cell neither divided nor joined another one:
+
+| Strands in the cell | Stretches | New wall molecules per 1,000 steps |
+|---|---|---|
+| none | 2 | 0 |
+| 1 to 4 | 7 | 15 |
+| 5 to 14 | 10 | 43 |
+| 15 to 29 | 19 | 71 |
+| 30 to 59 | 44 | 96 |
+| 60 and more | 13 | 117 |
+
+A cell without strands stays as it is. More strands make more wall, but not in proportion, because they share the surface that they work on. So cells differ in how fast they grow, and a cell passes on what it has when it divides. For natural selection, one thing is missing: all strands are the same. They would have to differ in a way that is copied, for example strands that copy themselves fast but make little wall, against strands that make much wall. Inside a cell the first kind would win, and among cells the second one.
+
+### What to keep in mind
+
+- **The parts were designed**, as in recipes 24 and 25. Left to chance are where a thread starts, where the ring closes, and who gets how many strands.
+- **Daughters are often uneven.** About half of the divisions give the smaller part at least 30% of the wall.
+- **A thread is still sometimes taken for a ring.** In the eight runs, 71 threads of 12 blocks or more began to contract, and 13 of them were not closed at the next look (every 1,000 steps). An open thread cannot cut a cell in two, so such an attempt is lost.
+- **Oil gathers in a drop inside large cells** in some runs, as before.
+- **Cells are found from their shape.** The program calls every closed inside a cell, and two cells may share a wall. Openings of up to about two atoms count as closed. The strands mostly confirm this: they stay in the cell that the program sees them in, apart from those counted in the table.
+
+### New in the program
+
+- `friction` for an element, for its atoms that have reacted.
+- `cells.csv` finds cells in 3D by their closed insides, so cells that touch are still counted as two. Section 21 counted walls that do not touch. In recipe 25, the insides separate at step 31,000, and the walls at 33,500.
+- Molecules inside a shell are placed side by side if they do not fit in one column, so a cell can start with more of them.
+- In 3D, `--fill M=own` gives the wall of every cell its own colour, and `--cut` opens every cell in its own middle.

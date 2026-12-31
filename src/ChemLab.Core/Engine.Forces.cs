@@ -30,6 +30,8 @@ public sealed unsafe partial class Engine
     MoveMode mode;
     uint noiseKeyA, noiseKeyB;
     float keepVelocity, kick;
+    float* keepOf, kickOf; // the same for each element, for atoms that are not loose
+    bool ownFriction;
     delegate*<Engine, int, int, void> pairKernel;
     Action<int> moveJob = null!;
 
@@ -46,9 +48,11 @@ public sealed unsafe partial class Engine
             attractionInverseRange[i * tableStride + j] = attractionInverseRange[j * tableStride + i] = 1 / a.Range;
         }
         chunkReach = new float[chunkCount];
-        keepVelocity = MathF.Exp(-Recipe.Physics.Friction * Recipe.Physics.Dt);
-        // A uniform random number has a variance of 1/12.
-        kick = MathF.Sqrt(12 * Recipe.Physics.Temperature * (1 - keepVelocity * keepVelocity)) / 65536;
+        (keepVelocity, kick) = Drag(Recipe.Physics.Friction);
+        keepOf = Allocate<float>(tableStride);
+        kickOf = Allocate<float>(tableStride);
+        ownFriction = Recipe.Elements.Values.Any(e => e.Friction is not null);
+        foreach (var (k, e) in Recipe.Elements.Values.Index()) (keepOf[k], kickOf[k]) = Drag(e.Friction ?? Recipe.Physics.Friction);
         moveJob = MoveChunk;
         stiffnessOf = [.. Recipe.Elements.Values.Select(e => (e.Stiffness ?? Recipe.Physics.Stiffness, 2 * Recipe.Physics.BondLength * (e.Tension ?? Recipe.Physics.Tension)))];
         anyStiff = stiffnessOf.Any(s => s.strength > 0);
@@ -207,12 +211,19 @@ public sealed unsafe partial class Engine
         return d * (strength * (rest - r) / r);
     }
 
+    /// <summary>What friction leaves of a velocity in one step, and the size of the random kicks that keep the temperature.</summary>
+    (float Keep, float Kick) Drag(float friction)
+    {
+        float keep = MathF.Exp(-friction * Recipe.Physics.Dt);
+        return (keep, MathF.Sqrt(12 * Recipe.Physics.Temperature * (1 - keep * keep)) / 65536); // a uniform random number has a variance of 1/12
+    }
+
     /// <returns>The largest squared distance of an atom from its reference position.</returns>
     float Integrate<T3D>(int from, int to) where T3D : ISwitch
     {
         var a = atoms;
         bool settle = mode == MoveMode.Settle;
-        var (dt, keep, amount) = (Vector256.Create(Recipe.Physics.Dt), Vector256.Create(keepVelocity), Vector256.Create(kick));
+        var (dt, usualKeep, usualKick) = (Vector256.Create(Recipe.Physics.Dt), Vector256.Create(keepVelocity), Vector256.Create(kick));
         var half = Vector256.Create(32767.5f);
         var (sx, sy, sz) = (Vector256.Create(scaleX), Vector256.Create(scaleY), Vector256.Create(scaleZ));
         var (tx, ty, tz) = (Vector256.Create(1 / scaleX), Vector256.Create(1 / scaleY), Vector256.Create(is3D ? 1 / scaleZ : 0));
@@ -231,6 +242,14 @@ public sealed unsafe partial class Engine
             }
             else
             {
+                var (keep, amount) = (usualKeep, usualKick);
+                if (ownFriction)
+                {
+                    var element = tag & Vector256.Create(ElementBits);
+                    var loose = (tag >> 31).AsSingle();
+                    keep = Vector256.ConditionalSelect(loose, keep, Lookup(keepOf, element));
+                    amount = Vector256.ConditionalSelect(loose, amount, Lookup(kickOf, element));
+                }
                 var id = Vector256.Load((uint*)a.Id + i);
                 var h = Scramble(id ^ keyA, keyB);
                 var vx = keep * Vector256.Load(a.Vx + i) + dt * fx.AsSingle() + amount * (Vector256.ConvertToSingle((h & Vector256.Create(0xffffu)).AsInt32()) - half);

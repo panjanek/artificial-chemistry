@@ -116,9 +116,10 @@ public class PhysicsTests
     [Test]
     public void DiffusionMatchesTheory([Values(2, 3)] int dim, [Values(1, 4)] int friction)
     {
+        // Elements can have their own friction, but it only counts for atoms that are not loose.
         var recipe = Recipe.Parse($$"""
-            { "space": { "dim": {{dim}}, "size": [{{string.Join(",", Enumerable.Repeat(40, dim))}}] },
-              "physics": { "repulsion": 0, "friction": {{friction}} }, "elements": { "A": { "count": 4000 } } }
+            { "space": { "dim": {{dim}}, "size": [{{string.Join(",", Enumerable.Repeat(40, dim))}}] }, "physics": { "repulsion": 0, "friction": {{friction}} },
+              "elements": { "A": { "count": 4000, "friction": 50 }, "B": { "count": 4000, "state": 1 }, "C": { "count": 4000, "state": 1, "friction": {{3 * friction}} } } }
             """);
         using var e = new Engine(recipe);
         e.Run(1000);
@@ -136,10 +137,14 @@ public class PhysicsTests
                 moved[e.Id(i)] += d - 40 * new Vector3(MathF.Round(d.X / 40), MathF.Round(d.Y / 40), dim == 3 ? MathF.Round(d.Z / 40) : 0);
             }
         }
-        double t = rounds * steps * recipe.Physics.Dt, g = friction;
-        double expected = 2 * dim / g * (t - (1 - Math.Exp(-g * t)) / g);
-        Assert.That(moved.Average(m => (double)m.LengthSquared()), Is.EqualTo(expected).Within(6).Percent);
-        for (int d = 0; d < dim; d++) Assert.That(moved.Average(m => (double)m[d]), Is.EqualTo(0).Within(5 * Math.Sqrt(expected / dim / e.AtomCount)), "drift");
+        var elementOf = Enumerable.Range(0, e.AtomCount).ToDictionary(e.Id, e.ElementOf);
+        double t = rounds * steps * recipe.Physics.Dt;
+        foreach (var (element, g) in new[] { (0, (double)friction), (1, friction), (2, 3 * friction) })
+        {
+            double expected = 2 * dim / g * (t - (1 - Math.Exp(-g * t)) / g);
+            Assert.That(moved.Where((_, id) => elementOf[id] == element).Average(m => (double)m.LengthSquared()), Is.EqualTo(expected).Within(6).Percent);
+            for (int d = 0; d < dim; d++) Assert.That(moved.Where((_, id) => elementOf[id] == element).Average(m => (double)m[d]), Is.EqualTo(0).Within(5 * Math.Sqrt(expected / dim / 4000)), "drift");
+        }
     }
 
     [Test]

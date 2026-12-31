@@ -1,0 +1,112 @@
+{
+  "description": "Recipe 26. One cell in 3D with its genome grows, divides, and becomes a family. Every cell has its own colour. The last shot is another run with the same rules.",
+  "size": "1920x1080",
+  "fade": 1,
+  "shots": [
+    {
+      "recipe": "../recipes/26-generations-3d.json",
+      "seed": 8,
+      "steps": 72000,
+      "seconds": 38,
+      "every": "0:2, 14:4, 20:10, 27:22, 38:25",
+      "follow": "45.8/32.8/32.8",
+      "open": "H,T",
+      "fill": "T=own",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "smooth": 0.25,
+      "zoom": "0:1.4, 5:1.4, 13:2.5, 38:2.4",
+      "turn": "0:-25, 8:-25, 38:0",
+      "pitch": 12,
+      "cut": "0:0, 6:0, 10:1",
+      "faint": "0:0.07, 3:0.07, 6.5:0",
+      "no-box": true,
+      "text": [
+        "0.7-5 One cell among loose atoms",
+        "6-11.5 The loose atoms are hidden now. Inside are 32 strands of four atoms: the genome of the cell",
+        "13-20 They copy themselves, and make new molecules for the wall and particles that keep the cell firm",
+        "22-29 The wall takes the new molecules in, and the cell grows"
+      ]
+    },
+    {
+      "recipe": "../recipes/26-generations-3d.json",
+      "seed": 8,
+      "steps": 72000,
+      "from": 13500,
+      "seconds": 50,
+      "every": "0:12.5, 17:12.5, 19:7, 41:7, 44:19, 50:19",
+      "follow": "45.8/32.8/32.8",
+      "open": "H,T",
+      "fill": "T=own",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "smooth": 0.25,
+      "zoom": "0:2.4, 50:2.1",
+      "turn": "0:0, 15:15, 32:50, 50:50",
+      "pitch": 12,
+      "cut": "0:0, 21.5:0, 26:1",
+      "faint": 0,
+      "no-box": true,
+      "text": [
+        "1.2-8 Where two marked wall molecules meet on the outside, a [#fb7185]thread[/] starts. It runs around the cell",
+        "@20800+3.6 Its two ends have met, and the ring is closed",
+        "@21750+5.5 A closed ring gets shorter, and draws the wall in",
+        "@24500+6 Two cells, each with its own genome"
+      ]
+    },
+    {
+      "recipe": "../recipes/26-generations-3d.json",
+      "seed": 8,
+      "steps": 72000,
+      "from": 30000,
+      "to": 70000,
+      "seconds": 50,
+      "follow": "45.8/32.8/32.8",
+      "open": "H,T",
+      "fill": "T=own",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "smooth": 0.25,
+      "zoom": "0:2.1, 50:1.5",
+      "turn": "0:50, 50:0",
+      "pitch": 12,
+      "cut": "0:1, 4:0, 43:0, 47:1",
+      "faint": 0,
+      "count": "cells=cells",
+      "text": [
+        "1.2-8 Both go on growing, and new threads start on them",
+        "@49000+5 The first cell divides again",
+        "@58000+5 Its daughter divides as well"
+      ]
+    },
+    {
+      "recipe": "../recipes/26-generations-3d.json",
+      "from": 40000,
+      "to": 120000,
+      "seconds": 56,
+      "follow": "45.8/32.8/32.8",
+      "open": "H,T",
+      "fill": "T=own",
+      "glow": 0.3,
+      "colors": "H=#3b82b8,T=#b08423,B=#22d3ee",
+      "highlight": "2+",
+      "smooth": 0.4,
+      "zoom": "0:1.9, 56:1.2",
+      "turn": "0:135, 56:188",
+      "pitch": 12,
+      "cut": "0:0, 48:0, 52:1",
+      "faint": 0,
+      "text": [
+        "1.2-7 The same rules with other random numbers, from step 40,000 on",
+        "@55500+5 A small part comes off, with only 4 strands. It will lose them, and stop growing",
+        "@68500+5 A larger part has 28 strands, and grows on",
+        "@83500+4.5 It divides as well: a granddaughter of the first cell",
+        "@92500+5 The first cell divides once more",
+        "50.5-55 Five cells. The grey one has no genome, and is as it was"
+      ]
+    }
+  ]
+}

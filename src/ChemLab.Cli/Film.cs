@@ -181,6 +181,7 @@ static class Film
                 Outline = Pairs("outline", "|own"),
                 Fill = Pairs("fill", "|own"),
                 Cells = CellsAt(first),
+                Bubbles = recipe.Space.Dim == 3 && o.Text("fill") is not null ? folder.ReadCells() : [],
                 Stretch = o.Number("stretch", 0),
                 Snap = o.Number("snap", 0),
                 PicturesPerSecond = fps,
