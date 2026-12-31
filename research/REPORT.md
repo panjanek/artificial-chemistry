@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Section 23 has natural selection between cells: strands that do nothing for their cell win inside it, and lose with it. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -1052,3 +1052,108 @@ A cell without strands stays as it is. More strands make more wall, but not in p
 - `cells.csv` finds cells in 3D by their closed insides, so cells that touch are still counted as two. Section 21 counted walls that do not touch. In recipe 25, the insides separate at step 31,000, and the walls at 33,500.
 - Molecules inside a shell are placed side by side if they do not fit in one column, so a cell can start with more of them.
 - In 3D, `--fill M=own` gives the wall of every cell its own colour, and `--cut` opens every cell in its own middle.
+
+## 23. Natural selection between cells
+
+Section 22 ended with one thing missing: strands that differ in a way that is copied. In [recipe 27](../recipes/27-cheaters.json) they do, and selection acts in two places at once, with opposite results. Inside a cell, strands that do nothing for it win. Among cells, those win that have few such strands.
+
+![Cells with strands of both kinds, at four moments](media/cheaters.png)
+
+*Blue: strands with B, which make wall. Orange: cheaters without B. Grey: walls. Three moments of one run, and the end of a control. At step 950,000, a large round cell on the left is packed with cheaters. At step 1,000,000 it has burst.*
+
+### Two kinds of strands
+
+The recipe continues recipe 15, in 2D, because a run there takes minutes instead of an hour. The genome is again `EBSF`, and its B makes the wall. The second kind is `ESF`, a strand without B:
+
+- **It is copied faster, because it is shorter.** No rule says so. In open space, with strands of 0, 1, 2 and 3 B together, the shortest was the most common after 50,000 steps in three of three runs.
+- **It uses the wall that others make.** In a cell with both kinds, it lives as well as they do. I call such strands cheaters.
+
+I first tried strands with two and three B as well, as better wall makers. In single runs their cells grew more slowly than those with one B, because the longer strands were copied too slowly.
+
+In recipe 15, a cell without B lives forever: its wall keeps its atoms, and nothing happens to it. Four additions make it possible for cells to die, and for their place to be taken:
+
+| New rule | Effect |
+|---|---|
+| A wall atom leaves now and then (0.00004 per round) | A wall must be renewed, or it shrinks |
+| A wall that is stretched too far tears, and then unravels | A cell that fills up without a larger wall bursts |
+| Outside, a naked genome is destroyed | Strands need a cell |
+| A strand loses its B (0.000002 per round), and cannot get it back | Cheaters keep appearing |
+
+The limit for tearing comes from a measurement. I looked at wall atoms with one other between them. In two healthy runs, none of about 2,300 such pairs was more than 2.3 apart; in a cell crowded with `ESF`, half of them were more than 2.4 apart. The rule tears at 2.4, with a small chance per round, so that a short jolt does no harm. The rules for wear and tearing do not look at what is in a cell.
+
+### First test: who wins where?
+
+| Start | Steps | Wall makers in the end |
+|---|---|---|
+| Three cells with `EBSF`, three with `ESF` | 300,000 | 100% in 8 of 8 runs. After 100,000 steps, no cell with `ESF` was left |
+| Six cells with three strands of each kind | 1,200,000 | First down to 4 to 15%. Then 100% in 5 runs, 72 and 56% in two. In one run, all cells died |
+
+Strands do not lose their B in these runs yet. The first line is selection between cells alone, the second one shows both levels. Within 100,000 to 200,000 steps the cheaters take over inside the cells. But when a cell divides, a daughter sometimes gets only makers, by chance. Such cells grow and divide, while the cells full of cheaters burst. In five runs the makers had all cells for themselves after 590,000 to 1,130,000 steps, and in two they were still ahead or spreading at the end. In the eighth run the cheaters ruined everything: no maker was left at step 514,000, and the last cell died at 566,000.
+
+### Second test: cheaters that keep appearing
+
+Recipe 27 starts with twelve cells that have only `EBSF`. For the control, one rule is different: every strand makes wall at the same rate (`F1` instead of `B1`), so that B is of no use to the cell. Everything else is the same, also the loss of B. 8 runs each, 1.5 million steps:
+
+![Share of strands that make wall, over time](media/cheaters-share.png)
+
+| | Strands with B at the end | Change through selection between cells | Change inside cells |
+|---|---|---|---|
+| **B makes the wall** | **51%** (26 to 62) | **+43** (+16 to +66) | −93 (−111 to −75) |
+| Every strand makes the wall | 8% (1 to 21) | −34 (−38 to −28) | −58 (−64 to −47) |
+
+The changes are in percentage points, summed over the run, and together they are the whole change from 100%. The split is exact, see below.
+
+- **Inside cells, the cheaters win**, with or without a use for B. This part also contains the loss of B itself.
+- **Between cells, the makers win, but only if B is of use.** In the control this part is negative: there, cells with many of the short strands get ahead of the others.
+- **It comes in waves.** In every run with a useful B, the share of makers rose again by 8 to 32 points at some time, in seed 4 from 34 to 62%. In the control, it never rose by more than 6 points.
+- **It takes long.** Until about step 600,000 the two groups look alike, and only from step 1,200,000 on do they not overlap any more. A cell must first lose its last makers, and then it lives on its old wall for a while.
+
+**It does not settle, but it lasts.** Four of the runs went on to 3 million steps. After step 1,500,000, the share of makers moved between 20 and 94%, and its mean was 44 to 62%, depending on the run. The run that was lowest at step 1,500,000, with 26%, was at 86% later. Over 3 million steps, selection between cells added 119 to 159 points, and the changes inside cells took away 180 to 214. Both go on all the time, and neither side wins. In the picture, the mean of the second panel is over these four runs from 1,500,000 on, and that of the first one over the seven runs that still had cells.
+
+Two more controls, 4 runs each:
+
+| | Strands with B at the end |
+|---|---|
+| No cells: 60 strands `EBSF` in open space | 8 to 10% |
+| Cells that cannot divide (the first rule for joints is off) | All cells died, the last ones between steps 588,000 and 1,146,000 |
+
+### How cells end
+
+For all 16 runs of the second test, I took what a cell contained when the program saw it for the last time. Divided by the time that cells of this kind had lived, this gives the ends per million steps:
+
+| In the cell | B makes the wall | Every strand makes the wall |
+|---|---|---|
+| Only strands with B | 1.1 | 1.0 |
+| Both kinds | 0.7 | 0.2 |
+| **Only cheaters** | **4.0** | 1.4 |
+| Nothing | 10.6 | 10.2 |
+
+If B is of use, cells with only cheaters end about four times as often as those with only makers. Some of them burst: 22 of the 84 had more than 15 strands, and walls tore 17 to 29 times per run. In the others the wall wears down until it has fewer than 12 atoms, and the program does not count that as a cell any more. Cells with both kinds last as long as those with only makers. This is why selection between cells is slow: it does not see the cheaters until the makers are nearly gone.
+
+### Where this is known from
+
+This is the *stochastic corrector* of Szathmáry and Demeter ([1987](https://originoflife.net/stochastic_corrector)): genes that compete in a cell can live together if cells are selected, and if chance gives daughters different shares. It has been seen with real molecules. Matsumura and others ([2016](https://pubmed.ncbi.nlm.nih.gov/27940874/)) copied RNA in droplets. Parasites, shorter strands that are copied faster, took over in bulk. Droplets alone only slowed this down; droplets that were selected for what the RNA does prevented it. My control with the useless B corresponds to their droplets without selection. I know both papers from summaries, not from the full text.
+
+The way to split a change into two levels comes from the Price equation. A cell counts together with everything that has split off from it since the last look. If its descendants have a larger part of all strands than it had, its share of makers gains weight: this is selection between cells. What changes in the share from a cell to its descendants belongs to the inside.
+
+### What to keep in mind
+
+- **Designed:** that B makes the wall, that it can be lost, that walls wear out and tear, and that strands cannot live outside. **Not designed:** that cheaters are faster, that their cells burst, and which of the two levels is stronger.
+- **Cheaters are not beaten.** They come back in every run, and selection between cells only holds them back. That needs cells that divide and die often enough. With walls that wear out about four times faster (0.00015), all cells with strands were gone in 4 of 4 runs of the mixed start, within 120,000 steps.
+- **Chance is large.** In the second half of the runs, only 15 to 40 cells with strands live at a time. With the mixed start, in a space half as large, two runs came down to a single cell before they recovered, and one did not recover.
+- **The cells are not pretty.** They have more wall than they need, and lie in folds, as in recipe 15.
+- **Two mistakes on the way.** At first no strand ever lost its B, and I had two groups of runs with 100% makers. The control gave it away, because there nothing should hold cheaters back. Strands were too stiff for the rule: a new bond needs contact, unless the rule allows a longer reach (`where a + c < 2.3`).
+
+  The second one came to light when I looked at the steep jumps in the curves. Up to ten cells disappeared at once, healthy ones among them. The walls of neighbours are often joined for a while, at the joints from which a division starts, and about a third of the cells were joined to another one. A tear ran on through the joints and took the neighbours along. Now a joint lets go before the tear reaches it. I tested this from the state just before such an event, four times each: with the old rules, all six cells of a joined group were lost every time, and with the new ones at most the full cell and an empty one. All numbers above were measured after this correction. The first series, with the old rules, gave the same picture with a larger distance: 39 to 76% with a useful B, 1 to 12% without.
+
+### New in the program
+
+- `"output": { "trait": "B" }` follows an element in the molecules inside cells, and reports how much of its change comes from selection between cells and inside them. `selection.csv` has the course, and `sweep` compares the numbers.
+- The check of a recipe warned that the space of recipe 27 is too full, although atoms move there almost as freely as in recipe 15 (70 to 82% of the mean squared shift). It now takes into account that free atoms hardly get in the way if `freeRepulsion` is low.
+- 348 automatic tests.
+
+This repeats the second test with its control and the cells that cannot divide, in about 40 minutes on 8 cores:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/27-cheaters.json --seeds 8 --no-growth --variant "every strand makes wall: rules.12=F1 + M0 -> F1 + M12 @0.005" --variant "no division: rules.16=off"
+```

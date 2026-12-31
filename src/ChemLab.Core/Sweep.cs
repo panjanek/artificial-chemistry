@@ -213,6 +213,7 @@ public static class Sweep
         ("loops", r => r.Summary!.Loops), ("kinds", r => r.Summary!.SpeciesCount), ("freeAtoms", r => r.Summary!.FreeAtoms), ("reactions", r => r.Summary!.Reactions),
         ("copies", r => r.Copied.Copies), ("generations", r => r.Copied.Generations), ("heredity", r => r.Summary!.Heredity.Bits),
         ("cells", r => r.Summary!.Cells), ("divisions", r => r.Summary!.Divisions), ("completeDivisions", r => r.Summary!.CompleteDivisions),
+        ("traitPercent", r => 100 * r.Summary!.Selection?.Last ?? 0), ("betweenCells", r => 100 * r.Summary!.Selection?.Between ?? 0), ("insideCells", r => 100 * r.Summary!.Selection?.Inside ?? 0),
     ];
 
     /// <summary>One line per run.</summary>

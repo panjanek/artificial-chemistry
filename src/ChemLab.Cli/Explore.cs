@@ -193,6 +193,7 @@ static class Explore
         string[] shown = ["molecules", "largest", "freeAtoms", "reactions", "copies", "generations"];
         if (runs.Any(r => r.Summary?.Heredity.Bits >= 0.1)) shown = [.. shown, "heredity"];
         if (runs.Any(r => r.Summary is { } s && (s.Cells > 0 || s.Divisions > 0))) shown = [.. shown, "cells", "divisions", "completeDivisions"];
+        if (runs.Any(r => r.Summary?.Selection is not null)) shown = [.. shown, "traitPercent", "betweenCells", "insideCells"];
         var measures = shown.Select(name => Sweep.Measures.First(m => m.name == name)).ToList();
         var groups = runs.GroupBy(r => r.VariantNumber).Select(g => g.ToList()).ToList();
         var rows = new List<string[]> { new[] { "" }.Concat(shown).Append("commonest").Append("replicator").ToArray() };

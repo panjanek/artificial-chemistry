@@ -28,6 +28,14 @@ public class RecipeTests
         foreach (var f in files) Assert.That(new RecipeCheck(Recipe.Load(f)).Warnings, Is.Empty, f);
     }
 
+    [TestCase(1, 1)]
+    [TestCase(0.1, 0, Description = "free atoms that hardly push each other away do not get in each other's way")]
+    public void ChecksHowFullTheSpaceIs(double freeRepulsion, int warnings)
+    {
+        var recipe = Recipe.Parse($$"""{ "space": { "size": [20, 20] }, "physics": { "freeRepulsion": {{freeRepulsion.ToString(System.Globalization.CultureInfo.InvariantCulture)}} }, "elements": { "A": { "count": 430 } } }""");
+        Assert.That(new RecipeCheck(recipe).Warnings.Count(w => w.Contains("so full")), Is.EqualTo(warnings));
+    }
+
     [Test]
     public void CommentsAndTrailingCommasAreAllowed()
     {

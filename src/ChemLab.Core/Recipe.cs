@@ -148,6 +148,7 @@ public sealed class Recipe
         Require(Output.SnapshotEvery >= 0, "output.snapshotEvery must not be negative");
         Require(Output.Pictures is >= 0 and <= 100, "output.pictures must be between 0 and 100");
         Require(Output.SpeciesLimit >= 1, "output.speciesLimit must be at least 1");
+        Require(Output.Trait is null || Elements.ContainsKey(Output.Trait), $"output.trait must name one of the elements, not '{Output.Trait}'");
         if (errors.Count > 0) throw new RecipeException(string.Join("\n", errors));
 
         _ = new RuleSet(this);          // reports rule mistakes
@@ -324,4 +325,6 @@ public sealed class OutputSettings
     public int Pictures { get; set; } = 12;
     /// <summary>How many of the most common molecules to list each time.</summary>
     public int SpeciesLimit { get; set; } = 20;
+    /// <summary>An element that some molecules in cells contain and others do not. The run then reports how selection acts on it, see <see cref="Selection"/>.</summary>
+    public string? Trait { get; set; }
 }

@@ -17,7 +17,9 @@ public sealed class RecipeCheck
         Facts.Add($"{recipe.Space.Dim}D box of {string.Join(" x ", recipe.Space.Size)}, {atoms} atoms ({free} free, {inMolecules} in starting molecules), {filled:P0} of the space filled");
         Facts.Add($"{rules.Elements.Length} elements x {rules.StateCount} states; {rules.Rules.Count} rules expand to {Distinct(rules)} concrete reactions");
         Facts.Add($"{recipe.Steps} steps = {recipe.Steps * (double)recipe.Physics.Dt:0} time units, a reaction round every {recipe.Reactions.Every} steps");
-        if (filled > (recipe.Space.Dim == 3 ? 0.55 : 0.8)) Warnings.Add("the box is so full that atoms can hardly move");
+        // free atoms that hardly push each other away do not get in each other's way either
+        double crowded = atoms == 0 ? 0 : filled * (inMolecules + free * Math.Min(1.0, recipe.Physics.FreeRepulsion)) / atoms;
+        if (crowded > (recipe.Space.Dim == 3 ? 0.55 : 0.8)) Warnings.Add("the box is so full that atoms move much more slowly");
         if (atoms == 0) Warnings.Add("the recipe has no atoms");
         CheckReachable(recipe, rules);
         foreach (var (name, e) in recipe.Elements)

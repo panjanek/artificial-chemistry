@@ -214,6 +214,7 @@ static void Print(RunFolder folder, Summary s)
         Console.WriteLine("  copied from parent to child: " + string.Join(", ", copied.Select(c => $"{c.Species} {c.Copies} times over {c.Generations} generations")));
     if (s.Heredity is { Bits: >= 0.1 } h) Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  heredity: {h.Bits:0.00} bits; {100 * h.Fidelity:0}% of {h.Births} births were exact copies"));
     if (s.Cells > 0 || s.Divisions > 0) Console.WriteLine($"  {s.Cells} closed cells, {s.Divisions} divisions, {s.CompleteDivisions} of them with molecules on both sides");
+    if (s.Selection is { } selection) Console.WriteLine($"  {selection}");
     foreach (var w in s.Warnings) Console.WriteLine("  warning: " + w);
     Console.WriteLine($"  saved in {folder.Path}");
 }

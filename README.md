@@ -102,6 +102,7 @@ Each run gets a folder, by default `runs/<name>-s<seed>`:
 | `species.csv` | The most common molecules over time |
 | `family.csv` | Births and ends of molecules that were built on a parent |
 | `cells.csv` | Closed cells over time: size, contents, mother, and the cell around them, if there are any. In 3D, `wall` is the number of molecules in the wall, and `area` is the volume inside |
+| `selection.csv` | How selection acts on a trait, if the recipe names one, see [below](#selection-between-cells-and-inside-them) |
 | `recipe.json` | The exact settings used |
 | `snapshots/` | Complete states; the last one is always saved |
 | `sheet.png` | Overview of the run. After `resume` it shows the added part; `chemlab sheet` draws all of it |
@@ -141,6 +142,22 @@ In 3D, `{ "shell": "H0-T0-T0", "size": 2400, "inside": [ ... ] }` builds a hollo
 [Recipe 25](recipes/25-dividing-cell-3d.json) is such a ball that grows and divides. Its genome makes new lipids and marks some of them. On the outside, marks start a thread that grows straight on around the cell. When its ends meet, a messenger runs along it to find out if it is a closed ring. Only a closed ring contracts, and it cuts the ball in two. This is a large simulation of about 39,000 atoms; `cells.csv` reports two cells from step 31,000 of 60,000 on, and the neck is cut at about 33,500.
 
 The cells of [recipe 26](recipes/26-generations-3d.json) live on for several generations. Compared with recipe 25, the genome works more slowly, so that the wall stays smooth. It also makes particles that press the wall outwards from inside, and threads are checked more carefully before they contract. In eight runs all cells divided, and their families had 2 to 4 cells with a working genome after 90,000 steps. Later the space gets crowded, and in most runs walls then open between neighbours. Daughters get different numbers of strands, and those with more of them grow faster. This is the largest recipe, with 215,000 atoms: it takes about an hour on two cores.
+
+### Selection between cells and inside them
+
+If some molecules in the cells contain an element and others do not, `"output": { "trait": "B" }` follows what becomes of it. The share of the molecules with a B can change in two ways: cells with more of them leave more descendants than others (*between cells*), or the share shifts within the cells (*inside cells*). The program splits every change exactly into these two parts and adds them up:
+
+```
+molecules with B in cells: 50% at first, 100% at last; selection between cells +109, inside cells -59 points
+```
+
+`selection.csv` has the course of all this, and `sweep` compares the numbers as `traitPercent`, `betweenCells` and `insideCells`. A cell counts together with all the cells that split off from it.
+
+[Recipe 27](recipes/27-cheaters.json) shows both at work. The B of its genome makes the wall of the cell, and now and then a strand loses it. Strands without a B are shorter and are copied faster, so they take over inside a cell. But the wall of such a cell no longer grows: it fills up and bursts, or it shrinks away, and cells with more B take its place. After 1.5 million steps, 26 to 62% of the strands still had a B in eight runs. If every strand makes wall, so that B is of no use, 1 to 21% did:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/27-cheaters.json --seeds 4 --no-growth --variant "B is of no use: rules.12=F1 + M0 -> F1 + M12 @0.005"
+```
 
 ## Exploring
 

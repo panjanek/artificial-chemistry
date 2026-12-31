@@ -15,6 +15,7 @@ namespace ChemLab;
 /// <item><c>species.csv</c> the most common molecules over time</item>
 /// <item><c>family.csv</c> births and ends of copied molecules, with their parents</item>
 /// <item><c>cells.csv</c> closed compartments over time, if there are any</item>
+/// <item><c>selection.csv</c> how selection acts on a trait between and inside cells, if the recipe names one</item>
 /// <item><c>snapshots/</c> complete states, always including the last one</item>
 /// <item><c>sheet.png</c>, <c>frames/</c>, <c>video.mp4</c> pictures, drawn by ChemLab.Render</item>
 /// </list>
@@ -51,7 +52,7 @@ public sealed class RunFolder
     /// <summary>Deletes the results, but no files that chemlab did not write.</summary>
     void Clear()
     {
-        foreach (var f in new[] { "summary.json", "metrics.csv", "species.csv", "family.csv", "family.png", "cells.csv", "cells.png", "growth.json", "sheet.png", "video.mp4" }) System.IO.File.Delete(File(f));
+        foreach (var f in new[] { "summary.json", "metrics.csv", "species.csv", "family.csv", "family.png", "cells.csv", "selection.csv", "cells.png", "growth.json", "sheet.png", "video.mp4" }) System.IO.File.Delete(File(f));
         if (Directory.Exists(SnapshotFolder))
             foreach (var f in Directory.EnumerateFiles(SnapshotFolder, "step_*.snap")) System.IO.File.Delete(f);
         ClearFrames();
@@ -275,10 +276,17 @@ public sealed class RunFolder
             long stopped = history.First(h => h.reactions == engine.ReactionCount).step;
             if (stopped <= engine.Step * 0.8) warnings.Add($"no reactions since step {stopped}: the chemistry has come to a standstill");
         }
+        Selection? selection = null;
+        if (recipe.Output.Trait is { } trait)
+        {
+            var moments = Selection.Follow(ReadCells(), trait);
+            System.IO.File.WriteAllText(File("selection.csv"), Selection.Table(moments));
+            selection = Selection.Of(moments, trait);
+        }
         string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
         return new Summary(recipe.Name, version, recipe.Seed, recipe.Space.Dim, engine.AtomCount, engine.Step, engine.ReactionCount,
             Math.Round(temperature, 3), a.FreeAtoms, a.Molecules, a.Largest, Math.Round(a.MeanSize, 2), a.Loops, a.Rings, a.Species.Count,
-            cells.Cells.Count, cells.Divisions, cells.Complete, a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), engine.Family.Copied.Take(10).ToList(), Heredity.Of(ReadFamily()), rules, warnings,
+            cells.Cells.Count, cells.Divisions, cells.Complete, selection, a.MostCommon(10).Select(s => new SpeciesUse(s.name, s.atoms, s.count)).ToList(), engine.Family.Copied.Take(10).ToList(), Heredity.Of(ReadFamily()), rules, warnings,
             engine.ThreadCount, Math.Round(seconds, 2), Math.Round(secondsPerStep * 1e6, 1));
     }
 }
@@ -297,6 +305,6 @@ public sealed record RuleUse(string Rule, long Fired);
 
 public sealed record Summary(string Name, string Version, int Seed, int Dim, int Atoms, long Steps, long Reactions,
     double Temperature, int FreeAtoms, int Molecules, int Largest, double MeanSize, int Loops, int Rings, int SpeciesCount,
-    int Cells, int Divisions, int CompleteDivisions,
+    int Cells, int Divisions, int CompleteDivisions, Selection? Selection,
     List<SpeciesUse> MostCommon, List<Copying> Copied, Heredity Heredity, List<RuleUse> Rules, List<string> Warnings,
     int Threads, double Seconds, double MicrosecondsPerStep);
