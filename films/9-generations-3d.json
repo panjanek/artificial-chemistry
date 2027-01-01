@@ -16,7 +16,7 @@
       "seconds": 18,
       "every": "0:2, 12:4, 18:4",
       "follow": "45.8/32.8/32.8",
-      "fill": "T=own",
+      "fill": "T=family",
       "zoom": "0:1.4, 4:1.4, 13:2.6, 18:2.7",
       "turn": "0:-25, 6:-20, 18:0",
       "pitch": 12,
@@ -73,7 +73,7 @@
       "seconds": 24,
       "every": "0:4, 11:5, 17:28, 24:28",
       "follow": "0:48/43/28.5, 7:48/43/28.5, 15:45.8/32.8/32.8",
-      "fill": "T=own",
+      "fill": "T=family",
       "zoom": "0:4.4, 5:4.4, 12:3.2, 18:2.3",
       "turn": "0:-150, 13:-150, 24:-235",
       "pitch": "0:50, 9:50, 20:20",
@@ -103,7 +103,9 @@
       "seconds": 36,
       "every": "0:12.5, 4:12.5, 6:7, 27:7, 30:19, 36:19",
       "follow": "45.8/32.8/32.8",
-      "fill": "T=own",
+      "fill": "T=family",
+      "divisions": 1,
+      "no-edge": true,
       "zoom": "0:2.4, 36:2.1",
       "turn": "0:120, 16:50, 36:50",
       "pitch": 12,
@@ -130,7 +132,9 @@
       "to": 70000,
       "seconds": 40,
       "follow": "45.8/32.8/32.8",
-      "fill": "T=own",
+      "fill": "T=family",
+      "divisions": 1,
+      "no-edge": true,
       "zoom": "0:2.1, 40:1.5",
       "turn": "0:50, 40:0",
       "pitch": 12,
@@ -152,7 +156,9 @@
       "vivid": 1.8,
       "highlight": "2+",
       "smooth": 0.25,
-      "fill": "T=own",
+      "fill": "T=family",
+      "divisions": 1,
+      "no-edge": true,
       "faint": 0,
       "cut": 0,
       "from": 15500,
@@ -165,13 +171,12 @@
       "counter": "18-50 cells=cells",
       "text": [
         "0.8-7 A larger space with more food. Nine cells started here, and this is one of them, with a thread around it",
-        "8.5-15.5 The ends of the thread have met: now it is a ring, and gets shorter. The red cell behind it has one as well",
+        "8.5-15.5 The ends of the thread have met: now it is a ring, and gets shorter. The cell behind it has one as well",
         "@18550+5 Both divide at almost the same time",
         "25-32 One cell after the other gets large enough, and divides",
         "42-49 Nine cells have become 18. Grey walls are open"
       ],
-      "no-box": true,
-      "fixed-box": true
+      "no-box": true
     }
   ]
 }

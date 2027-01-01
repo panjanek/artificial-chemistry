@@ -12,14 +12,28 @@ using ChemLab;
 static class Film
 {
     static readonly string[] ShotOptions =
-        ["from", "to", "seconds", "every", "color", "colors", "bonded", "vivid", "paint", "outline", "fill", "stretch", "snap", "reactions", "snapshots", "count", "counter", "count-at", "highlight", "focus", "faint", "loose", "layer", "unused", "glow", "smooth", "follow", "zoom", "turn", "pitch", "cut", "open", "text", "no-label", "no-box", "fixed-box", "threads", "quiet"];
-    static readonly string[] Whole = ["title", "subtitle", "size", "fps", "quality", "fade", "crossfade", "out"];
+        ["from", "to", "seconds", "every", "color", "colors", "bonded", "vivid", "paint", "outline", "fill", "stretch", "snap", "reactions", "snapshots", "count", "counter", "highlight", "focus", "faint", "loose", "layer", "unused", "glow", "smooth", "follow", "zoom", "turn", "pitch", "cut", "open", "text", "no-label", "no-box", "fixed-box", "no-edge", "divisions", "threads", "quiet"];
+    static readonly string[] Whole = ["title", "subtitle", "size", "fps", "quality", "fade", "crossfade", "joined", "clean", "pieces", "out"];
+    /// <summary>What does not change the pictures, only the words on them.</summary>
+    static readonly string[] WordOptions = ["text", "reactions", "count", "counter", "no-label", "quiet", "threads", "quality", "out", "clean"];
+    /// <summary>These pictures are compressed once more, so little may be lost before.</summary>
+    const int CleanQuality = 14;
+
+    /// <summary>One video after the other, with music.</summary>
+    public static void Join(Options o)
+    {
+        o.Allow("out", "crossfade", "fade", "music", "quality", "threads");
+        var clock = Stopwatch.StartNew();
+        string path = o.Text("out") ?? throw new RecipeException("'join' needs --out <file>");
+        double seconds = VideoWriter.Join([.. o.Targets("videos")], path, o.Number("crossfade", 1), o.Number("fade", 0), music: o.Text("music"), quality: (int)o.Whole("quality", 20), threads: (int)o.Whole("threads", 0));
+        Console.WriteLine($"{path}: {seconds:0.#} s, {new FileInfo(path).Length / 1e6:0.0} MB, made in {clock.Elapsed.TotalSeconds:0} s");
+    }
 
     public static void Video(Options o)
     {
         o.Allow([.. ShotOptions, .. Whole.Where(w => w != "crossfade")]);
         string run = o.Target("a run folder");
-        Make(o, o.Text("out") ?? Path.Combine(run, "video.mp4"), [(run, o)]);
+        Make(o, o.Text("out") ?? Path.Combine(run, "video.mp4"), [(Path.GetFileName(Path.GetFullPath(run).TrimEnd(Path.DirectorySeparatorChar)), run, o)]);
     }
 
     /// <summary>The file lists shots. Each has the options of 'video' and either a run folder or a recipe, which is run first if necessary.</summary>
@@ -39,7 +53,7 @@ static class Film
         var options = new Options(["film", .. general]);
         if (!film.TryGetProperty("shots", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0) throw new RecipeException($"{path} needs a list of 'shots'");
 
-        var shots = new List<(string, Options)>();
+        var shots = new List<(string, string, Options)>();
         int only = (int)o.Whole("shot", 0), number = 0;
         foreach (var shot in list.EnumerateArray())
         {
@@ -49,7 +63,7 @@ static class Film
                 if (ShotOptions.Contains(p.Name)) Append(arguments, p.Name, p.Value);
                 else if (p.Name is not ("run" or "recipe" or "set" or "seed" or "steps" or "description")) throw new RecipeException($"{path}, shot {number}: unknown entry '{p.Name}'");
             foreach (string name in (string[])["quiet", "threads"]) if (o.Has(name)) arguments.AddRange(name == "quiet" ? ["--quiet"] : ["--threads", o.Text(name)!]);
-            shots.Add((RunOf(shot, Path.GetDirectoryName(Path.GetFullPath(path))!, number, o), new Options(["video", .. arguments])));
+            shots.Add(($"{Path.GetFileNameWithoutExtension(path)}-{number}", RunOf(shot, Path.GetDirectoryName(Path.GetFullPath(path))!, number, o), new Options(["video", .. arguments])));
         }
         if (shots.Count == 0) throw new RecipeException($"{path} has no shot {only}");
         Make(options, options.Text("out") ?? Path.ChangeExtension(path, ".mp4"), shots);
@@ -80,7 +94,7 @@ static class Film
         return path;
     }
 
-    static void Make(Options o, string path, IReadOnlyList<(string run, Options options)> list)
+    static void Make(Options o, string path, IReadOnlyList<(string name, string run, Options options)> list)
     {
         double fps = o.Number("fps", 30);
         if (fps <= 0) throw new RecipeException("--fps must be above 0");
@@ -92,7 +106,7 @@ static class Film
             size = (w, h);
         }
         var shots = new List<Shot>();
-        foreach (var (run, options) in list)
+        foreach (var (_, run, options) in list)
         {
             shots.Add(new Shot(run, options, fps, size));
             size ??= (shots[0].Width, shots[0].Height);
@@ -100,17 +114,71 @@ static class Film
         var (width, height) = size!.Value;
         int cross = shots.Count > 1 ? (int)(o.Number("crossfade", 1) * fps) : 0, fade = (int)(o.Number("fade", 0) * fps);
         if (shots.Any(s => s.Steps.Count <= 2 * cross)) throw new RecipeException("every shot must be longer than two cross-fades");
-        int total = shots.Sum(s => s.Steps.Count) - cross * (shots.Count - 1), number = 0;
+        int total = shots.Sum(s => s.Steps.Count) - cross * (shots.Count - 1);
 
         var words = new Words(width, height, fps);
-        bool titled = o.Text("title") is not null;
-        if (titled) words.Title(o.Text("title")!, o.Text("subtitle") ?? "");
-        for (int s = 0, start = 0; s < shots.Count; start += shots[s++].Steps.Count - cross) words.Add(shots[s], start, s > 0 ? cross : 0, s < shots.Count - 1 ? cross : 0);
+        if (o.Text("title") is { } title) words.Title(title, o.Text("subtitle") ?? "");
+        int joined = (int)(o.Number("joined", 0) * fps); // at both ends there will be a cross-fade as well
+        for (int s = 0, start = 0; s < shots.Count; start += shots[s++].Steps.Count - cross) words.Add(shots[s], start, s > 0 ? cross : joined, s < shots.Count - 1 ? cross : joined);
 
         var clock = Stopwatch.StartNew();
-        double told = 0;
-        using (var video = new VideoWriter(path, width, height, fps, (int)o.Whole("quality", 20), words.ToString()))
+        int quality = (int)o.Whole("quality", 20);
+        int pieces = (int)o.Whole("pieces", 1);
+        if (pieces is < 1 or > 64 || pieces > 1 && !o.Has("clean")) throw new RecipeException("--pieces needs a number from 1 to 64, and --clean");
+        if (o.Text("clean") is not { } clean) Draw(path, shots, quality, words.ToString(), cross, fade);
+        else
         {
+            // Pictures that have been made before are used again as long as only the words on them have changed.
+            Directory.CreateDirectory(clean);
+            var parts = new List<string>();
+            foreach (var (shot, (name, _, _)) in shots.Zip(list))
+            {
+                string part = Path.Combine(clean, name + ".mp4"), note = part + ".txt";
+                string made = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{width}x{height} {fps.ToString(CultureInfo.InvariantCulture)}\n{shot.Pictures()}")));
+                if (!File.Exists(part) || !File.Exists(note) || File.ReadAllText(note) != made)
+                {
+                    File.Delete(note);
+                    if (pieces == 1) Draw(part, [shot], Math.Min(quality, CleanQuality), null, 0, 0);
+                    else InPieces(part, shot);
+                    File.WriteAllText(note, made);
+                }
+                parts.Add(part);
+            }
+            VideoWriter.Join(parts, path, cross / fps, fade / fps, words.ToString(), quality: quality, threads: (int)o.Whole("threads", 0));
+        }
+        Console.WriteLine($"{path}: {total / fps:0.#} s, {width} x {height}, {new FileInfo(path).Length / 1e6:0.0} MB, made in {clock.Elapsed.TotalSeconds:0} s");
+
+        // One shot at several places at the same time.
+        void InPieces(string to, Shot shot)
+        {
+            int count = shot.Steps.Count, number = Math.Min(pieces, Math.Max(1, count / 30));
+            string[] files = [.. Enumerable.Range(1, number).Select(p => $"{to}.{p}.mp4")];
+            int At(int p) => (int)((long)count * p / number);
+            Joint[] joints = [.. Enumerable.Range(1, number - 1).Select(p => new Joint(At(p), (int)Math.Min(fps / 2, At(p) - At(p - 1))))];
+            // Pieces wait for each other, so each of them needs a thread of its own.
+            Task.WaitAll([.. Enumerable.Range(0, number).Select(p => Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    using var video = new VideoWriter(files[p], width, height, fps, Math.Min(quality, CleanQuality));
+                    shot.Draw(video.Add, At(p), At(p + 1), joints.ElementAtOrDefault(p - 1), joints.ElementAtOrDefault(p));
+                    video.Finish();
+                }
+                catch
+                {
+                    if (p > 0) joints[p - 1].Cancel();
+                    throw;
+                }
+            }, TaskCreationOptions.LongRunning))]);
+            VideoWriter.Append(files, to);
+            foreach (string file in files) File.Delete(file);
+        }
+
+        void Draw(string to, IReadOnlyList<Shot> shots, int quality, string? subtitles, int cross, int fade)
+        {
+            double told = 0;
+            int number = 0, total = shots.Sum(s => s.Steps.Count) - cross * (shots.Count - 1);
+            using var video = new VideoWriter(to, width, height, fps, quality, subtitles);
             var tail = new Queue<Image>(); // the end of the previous shot, which the next one is mixed with
             foreach (var shot in shots)
             {
@@ -129,7 +197,6 @@ static class Film
             void Write(Image image)
             {
                 float bright = fade == 0 ? 1 : Math.Clamp(Math.Min(number + 1, total - number) / (float)fade, 0, 1);
-                if (titled) bright *= 0.3f + 0.7f * (float)Math.Clamp((number / fps - Words.TitleEnd + 0.8) / 1.2, 0, 1); // dark behind the title
                 if (bright < 1) for (int i = 0; i < image.Pixels.Length; i++) image.Pixels[i] = (byte)(image.Pixels[i] * bright);
                 video.Add(image);
                 number++;
@@ -138,7 +205,6 @@ static class Film
                 Console.WriteLine($"{100.0 * number / total,4:0}%");
             }
         }
-        Console.WriteLine($"{path}: {number / fps:0.#} s, {width} x {height}, {new FileInfo(path).Length / 1e6:0.0} MB, made in {clock.Elapsed.TotalSeconds:0} s");
     }
 
     static void Mix(Image image, Image other, float share)
@@ -180,11 +246,11 @@ static class Film
                 Bonded = Pairs("bonded", "").ToDictionary(),
                 Vivid = o.Number("vivid", 1),
                 Loose = o.Text("loose")?.Split(',', StringSplitOptions.TrimEntries) ?? [],
-                Paint = Pairs("paint", "|own"),
-                Outline = Pairs("outline", "|own"),
-                Fill = Pairs("fill", "|own|mix"),
-                Cells = CellsAt(first),
-                Bubbles = recipe.Space.Dim == 3 && o.Text("fill") is not null ? folder.ReadCells() : [],
+                Paint = Pairs("paint", "|own|family"),
+                Outline = Pairs("outline", "|own|family"),
+                Fill = Pairs("fill", "|own|family|mix"),
+                Record = o.Text("fill") is not null ? folder.ReadCells() : [],
+                Divisions = o.Number("divisions", 0),
                 Stretch = o.Number("stretch", 0),
                 Snap = o.Number("snap", 0),
                 PicturesPerSecond = fps,
@@ -194,6 +260,8 @@ static class Film
             };
             foreach (var (element, _) in look.Elements.Concat(look.Bonded)) if (!recipe.Elements.ContainsKey(element)) throw new RecipeException($"--colors: unknown element '{element}'");
             if (look.Vivid is not (>= 0 and <= 10)) throw new RecipeException("--vivid must be between 0 and 10");
+            if (look.Divisions is not (>= 0 and <= 1)) throw new RecipeException("--divisions must be between 0 and 1");
+            foreach (string name in (string[])["divisions", "no-edge"]) if (o.Has(name) && look.Fill.Count == 0) throw new RecipeException($"--{name} is about cells, and needs --fill");
 
             double seconds = o.Number("seconds", 30);
             if (seconds is not (> 0 and <= 36000)) throw new RecipeException("--seconds must be above 0");
@@ -229,20 +297,15 @@ static class Film
             turn = turning.Contains(':') ? angle : s => angle(0) * s * fps / Steps.Count; // one number is the whole turn
         }
 
+        /// <summary>Everything that decides what the pictures of this shot look like, without the words on them.</summary>
+        public string Pictures() => string.Join('\n', [Path.GetFullPath(folder.Path), recipe.ToJson(), string.Join(' ', Steps), .. Options.Except(WordOptions).Order()]);
+
         List<(string, string)> Pairs(string option, string orWord) => [.. (Options.Text(option) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(p => Regex.Match(p, $"^([A-Z][a-z]*)=(#[0-9a-fA-F]{{6}}{orWord})$") is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) : throw new RecipeException($"--{option} needs elements and colours, such as A=#38bdf8,B=#a3e635"))];
 
         /// <summary>As the element looks in molecules, for texts about it.</summary>
         string HexOf(string element) => look.Bonded.GetValueOrDefault(element) ?? look.Elements.GetValueOrDefault(element, recipe.Elements[element].Color);
         Vector3 ColorOf(string element) => Colors.Vivid(Colors.FromHex(HexOf(element)), (float)look.Vivid);
-
-        /// <summary>The last recorded numbers of the cells before this step, by an atom of each wall.</summary>
-        Dictionary<int, int> CellsAt(long step)
-        {
-            if (Options.Text("fill") is null) return [];
-            var cells = folder.ReadCells().Where(c => c.Step <= step).ToList();
-            return cells.Where(c => c.Step == cells[^1].Step).SelectMany(c => c.Atoms.Split(' ').Select(a => (atom: int.Parse(a), c.Id))).ToDictionary(c => c.atom, c => c.Id);
-        }
 
         /// <summary>
         /// An atom number, 'box' for the middle of the box, a point such as 12/8 or 12/8/5, a name such as EABF or E*F for the first
@@ -361,6 +424,10 @@ static class Film
             int apart = Math.Max(1, (end - first) / Most), k = 0;
             var pictures = Enumerable.Range(0, (end - first) / apart + 1).Select(p => first + p * apart).ToList();
             if (pictures[^1] != end) pictures.Add(end);
+            var moments = pictures.Select(p => (picture: p, step: (long)Math.Round(Steps[p]))).ToList();
+            // In a time lapse with many snapshots, nothing has to be calculated again.
+            var kept = folder.SnapshotSteps().Where(s => s >= Steps[first] && s <= Steps[end]).Select(s => (picture: Steps.FindIndex(x => x >= s), step: s)).DistinctBy(m => m.picture).ToList();
+            if (kept.Count >= Most / 4) moments = [.. moments.Take(1).Where(m => m.picture < kept[0].picture), .. kept, .. moments.TakeLast(1).Where(m => m.picture > kept[^1].picture)];
             var elements = recipe.Elements.Keys.ToList();
             if (recipe.Space.Dim == 3 && lines.All(l => l.what == "cells") && folder.ReadCells() is { Count: > 0 } record)
             {
@@ -369,7 +436,7 @@ static class Film
                     foreach (var (_, _, counts) in result) counts.Add((picture, Bubbles.Alive(record, (long)Math.Round(Steps[picture]))));
                 return result;
             }
-            foreach (var engine in folder.Replay(recipe, pictures.Select(p => (long)Math.Round(Steps[p])), (int)Options.Whole("threads", 0)))
+            foreach (var engine in folder.Replay(recipe, moments.Select(m => m.step), (int)Options.Whole("threads", 0)))
             {
                 var analysis = new MoleculeAnalysis(engine);
                 for (int l = 0; l < lines.Count; l++)
@@ -378,7 +445,7 @@ static class Film
                     int count = element < 0 ? Compartments.Find(engine, analysis).Where(c => c.Molecules > 0).Select(c => analysis.MoleculeOf[c.Wall[0]]).Distinct().Count()
                         : Enumerable.Range(0, engine.AtomCount).Where(i => engine.ElementOf(i) == element && engine.BondCount(i) > 0).Select(i => analysis.MoleculeOf[i])
                             .Except(Enumerable.Range(0, engine.AtomCount).Where(i => engine.ElementOf(i) == without).Select(i => analysis.MoleculeOf[i])).Count();
-                    result[l].counts.Add((pictures[k], count));
+                    result[l].counts.Add((moments[k].picture, count));
                 }
                 k++;
             }
@@ -425,10 +492,21 @@ static class Film
         }
 
         /// <summary>Simulates, smooths and draws at the same time, a few pictures apart.</summary>
-        public void Draw(Action<Image> show)
+        /// <param name="from">
+        /// The first picture to show; <paramref name="to"/> is the first one that is not shown any more. What a picture looks like depends a little
+        /// on the ones before it, so the smoothing starts some seconds earlier.
+        /// </param>
+        /// <param name="start">The joints with the pieces before and after this one. The pictures shortly before this piece begins are for the piece before it.</param>
+        /// <param name="finish"></param>
+        public void Draw(Action<Image> show, int from = 0, int to = int.MaxValue, Joint? start = null, Joint? finish = null)
         {
+            const double WarmUp = 2, Beyond = 1.5; // seconds
+            to = Math.Min(to, Steps.Count);
+            int begin = Math.Max(0, from - (int)Math.Ceiling(WarmUp * fps)), end = (int)Math.Min(Steps.Count, to + Math.Ceiling(Math.Max(Beyond * fps, 3 * look.Smoothness)) + 1);
+            var steps = Steps.GetRange(begin, end - begin);
             bool still = Options.Has("snapshots");
-            var samples = still ? [.. Steps.Select((s, k) => ((long)s, (double)k))] : Motion.Samples(Steps);
+            var samples = still ? [.. steps.Select((s, k) => ((long)s, (double)k))] : Motion.Samples(steps);
+            if (begin > 0 && look.Fill.Count > 0) samples = [.. Motion.Before((long)Steps[0], (long)Math.Round(steps[0]), folder.SnapshotSteps()), .. samples];
             using var scenes = new BlockingCollection<Scene>(6);
             using var stop = new CancellationTokenSource();
             bool deviated = false;
@@ -437,7 +515,7 @@ static class Film
                 try
                 {
                     var engines = folder.Replay(recipe, samples.Select(s => s.step), (int)Options.Whole("threads", 0), still ? null : () => deviated = true);
-                    foreach (var scene in new Motion(look, recipe).Scenes(engines, samples)) scenes.Add(scene, stop.Token);
+                    foreach (var scene in new Motion(look, recipe) { First = begin, Start = start, End = finish }.Scenes(engines, samples)) scenes.Add(scene, stop.Token);
                 }
                 catch (OperationCanceledException) { }
                 finally { scenes.CompleteAdding(); }
@@ -445,31 +523,29 @@ static class Film
             var renderer = new Renderer();
             Vector3? centre = null;
             var speed = Vector3.Zero;
-            int k = 0;
+            int k = begin;
             try
             {
                 foreach (var scene in scenes.GetConsumingEnumerable())
                 {
-                    double t = k++ / fps;
-                    if (follow?.At(t) is var (before, after, progress))
-                    {
-                        var target = Find(scene, before);
-                        if (progress > 0) target += progress * scene.Offset(target, Find(scene, after));
-                        if (centre is not { } c) centre = target;
-                        else // like a camera on a spring that does not swing
-                        {
-                            const float Stiffness = 2.2f;
-                            float dt = (float)(1 / fps);
-                            speed += dt * (Stiffness * Stiffness * scene.Offset(c, target) - 2 * Stiffness * speed);
-                            centre = c + dt * speed;
-                        }
-                    }
-                    show(renderer.Draw(scene, new View
+                    if (centre is null) for (int earlier = 0; earlier < begin; earlier++) MoveCamera(scene, earlier / fps);
+                    double t = k / fps;
+                    MoveCamera(scene, t);
+                    if (k >= to) break;
+                    int now = k++;
+                    if (now < from - (start?.Length ?? 0)) continue;
+                    var image = renderer.Draw(scene, new View
                     {
                         Width = Width, Height = Height, Centre = centre, Zoom = (float)zoom(t), Yaw = 25 + (float)turn(t), Pitch = (float)pitch(t), Cut = (float)Math.Min(1, cut(t)),
-                        Focus = (float)focus(t), Faint = (float)faint(t), Layer = (float)layer(t), Glow = (float)glow(t), UnusedSize = (float)Options.Number("unused", 0.6), Frame = !Options.Has("no-box"), FixedBox = Options.Has("fixed-box"),
+                        Focus = (float)focus(t), Faint = (float)faint(t), Layer = (float)layer(t), Glow = (float)glow(t), UnusedSize = (float)Options.Number("unused", 0.6), Frame = !Options.Has("no-box"), FixedBox = Options.Has("fixed-box"), NoEdge = Options.Has("no-edge"),
                         Marked = int.TryParse(TargetAt(t), out int marked) ? marked : null,
-                    }));
+                    });
+                    if (now < from) start!.Show(now, image);
+                    else
+                    {
+                        finish?.Blend(now, image);
+                        show(image);
+                    }
                 }
             }
             finally
@@ -479,6 +555,23 @@ static class Film
             }
             simulation.GetAwaiter().GetResult();
             if (deviated) Console.WriteLine("warning: the repeated simulation is not identical to the saved run, for example because the program or the recipe has changed since");
+
+            void MoveCamera(Scene scene, double t)
+            {
+                if (follow?.At(t) is var (before, after, progress))
+                {
+                    var target = Find(scene, before);
+                    if (progress > 0) target += progress * scene.Offset(target, Find(scene, after));
+                    if (centre is not { } c) centre = target;
+                    else // like a camera on a spring that does not swing
+                    {
+                        const float Stiffness = 2.2f;
+                        float dt = (float)(1 / fps);
+                        speed += dt * (Stiffness * Stiffness * scene.Offset(c, target) - 2 * Stiffness * speed);
+                        centre = c + dt * speed;
+                    }
+                }
+            }
         }
 
     }
@@ -488,10 +581,13 @@ static class Film
     {
         /// <summary>Seconds after which the title has disappeared.</summary>
         public const double TitleEnd = 4.5;
+        /// <summary>From the lower right corner to the boxes and numbers there. The captions begin on the left, and end before them.</summary>
+        const double Side = 40, Under = 36;
         readonly StringBuilder lines = new();
 
         public void Title(string title, string subtitle)
         {
+            Line("Box", 0, TitleEnd + 0.4, $@"{{\fad(0,1200)\an7\pos(0,0)\bord0\1c&H000000&\1a&H4D&\p1}}m 0 0 l {width} 0 {width} {height} 0 {height}"); // dark behind the title
             Line("Title", 0.3, TitleEnd, @"{\fad(700,900)}" + Colored(title) + (subtitle == "" ? "" : @"\N{\fnSegoe UI\fs" + Size(42) + "}" + Colored(subtitle)));
         }
 
@@ -524,21 +620,18 @@ static class Film
                 Line("Caption", from + captions[k].from, from + until, $@"{{\fad(500,400)\1a&HFF&\bord{Size(26)}\blur{Size(22)}}}" + Colored(plain));
                 Line("Caption", from + captions[k].from, from + until, @"{\fad(500,400)\blur2}" + Colored(captions[k].words), layer: 1);
             }
-            Box(shot.Reactions(Hex), from, end);
-            Curves(shot.Counts("count"), from, end, true, CountInTheMiddle(shot));
-            Curves(shot.Counts("counter"), from, end, false, CountInTheMiddle(shot));
+            // During a cross-fade, the corner belongs to one shot at a time: first to the old one, then to the new one.
+            int first = crossBefore / 2, last = shot.Steps.Count - (crossAfter + 1) / 2;
+            List<(string, Vector3, List<(int picture, int count)>)> Visible(string option) =>
+                [.. shot.Counts(option).Select(l => (l.name, l.colour, counts: l.counts.Where(c => c.picture >= first && c.picture <= last).ToList())).Where(l => l.counts.Count > 1)];
+            Box(shot.Reactions(Hex), from, first / fps, last / fps);
+            Curves(Visible("count"), from, last / fps);
+            Counter(Visible("counter"), from, last / fps);
             if (shot.Options.Has("no-label")) return;
             const int Each = 3; // pictures per number: faster ones cannot be read
-            for (int k = crossBefore / 2; k < shot.Steps.Count - crossAfter / 2; k += Each)
-                Line("Step", from + k / fps, from + Math.Min(k + Each, shot.Steps.Count - crossAfter / 2) / fps, string.Create(CultureInfo.InvariantCulture, $"step {shot.Steps[k]:#,0}"));
+            for (int k = first; k < last; k += Each)
+                Line("Step", from + k / fps, from + Math.Min(k + Each, last) / fps, string.Create(CultureInfo.InvariantCulture, $"step {shot.Steps[k]:#,0}"));
         }
-
-        static bool CountInTheMiddle(Shot shot) => shot.Options.Text("count-at") switch
-        {
-            null or "bottom" => false,
-            "middle" => true,
-            string other => throw new RecipeException($"--count-at is bottom or middle, not '{other}'"),
-        };
 
         static string Hex(Vector3 colour) { var (r, g, b) = Colors.ToBytes(colour); return $"{b:X2}{g:X2}{r:X2}"; }
 
@@ -552,64 +645,90 @@ static class Film
             return $"m {S(Edge)} 0 l {S(wide - Edge)} 0 b {S(wide)} 0 {S(wide)} 0 {S(wide)} {S(Edge)} l {S(wide)} {S(high - Edge)} b {S(wide)} {S(high)} {S(wide)} {S(high)} {S(wide - Edge)} {S(high)} l {S(Edge)} {S(high)} b 0 {S(high)} 0 {S(high)} 0 {S(high - Edge)} l 0 {S(Edge)} b 0 0 0 0 {S(Edge)} 0";
         }
 
-        /// <summary>Numbers that change, and a line for each that grows from left to right during the shot.</summary>
-        /// <param name="drawn">With the lines, in a panel; otherwise only the numbers.</param>
-        /// <param name="middle">Half way up on the right side, not in the lower corner.</param>
-        void Curves(List<(string name, Vector3 colour, List<(int picture, int count)> counts)> lines, double from, double end, bool drawn, bool middle)
+        /// <summary>Numbers that change, in the lower right corner.</summary>
+        void Counter(List<(string name, Vector3 colour, List<(int picture, int count)> counts)> lines, double from, double end)
+        {
+            for (int l = 0; l < lines.Count; l++)
+            {
+                var (name, colour, counts) = lines[l];
+                double y = 1080 - Under - 48 * (lines.Count - 1 - l);
+                foreach (var (a, b, count, first, last) in Texts(counts, end))
+                    Line("Box", from + a, from + b, $@"{{\fad({(first ? 500 : 0)},{(last ? 500 : 0)})\an3\pos({S(1080.0 * width / height - Side)},{S(y)})\1c&H{Hex(colour)}&\fs{Size(44)}}}{count}{{\1c&HF4EEE8&\fs{Size(34)}}}\h\h{name}", 3);
+            }
+        }
+
+        /// <summary>As long as a number stays the same, so does its text.</summary>
+        IEnumerable<(double from, double to, int count, bool first, bool last)> Texts(List<(int picture, int count)> counts, double end)
+        {
+            if (counts[^1].picture / fps < end - 0.5) end = counts[^1].picture / fps;
+            for (int k = 0, until; k < counts.Count; k = until)
+            {
+                until = k + 1;
+                while (until < counts.Count && counts[until].count == counts[k].count) until++;
+                bool last = until >= counts.Count - 1; // the last one would only be there for a moment
+                yield return (counts[k].picture / fps, last ? end : counts[until].picture / fps, counts[k].count, k == 0, last);
+                if (last) break;
+            }
+        }
+
+        /// <summary>
+        /// A flat panel in the lower right corner with numbers that change, and a line for each that grows from left to right during the shot.
+        /// Numbers of very different size get a chart each, next to each other, because the small one would be a flat line in a common one.
+        /// </summary>
+        void Curves(List<(string name, Vector3 colour, List<(int picture, int count)> counts)> lines, double from, double end)
         {
             if (lines.Count == 0) return;
             int first = lines[0].counts[0].picture;
             if (lines[0].counts[^1].picture / fps < end - 0.5) end = lines[0].counts[^1].picture / fps;
             double begin = from + first / fps, stay = from + end; // while it is visible
-            const double Wide = 560, Row = 56, Chart = 150, Right = 60, Low = 130, Inside = 28;
-            double left = 1080.0 * width / height - Right - (drawn ? Wide : 330), high = 20 + lines.Count * Row + (drawn ? 14 + Chart + 26 : 0), top = middle ? 540 - high / 2 : 1080 - Low - high;
-            double floor = top + high - 26, most = Math.Max(1, lines.Max(l => l.counts.Max(c => c.count)) * 1.05), span = Wide - 2 * Inside, last = Math.Max(1, lines[0].counts[^1].picture - first);
+            const double Wide = 392, Inside = 18, Row = 34, Chart = 50, Gap = 24, Digit = 16.5, Letter = 11.8;
+            int[] most = [.. lines.Select(l => Math.Max(1, l.counts.Max(c => c.count)))];
+            double Digits(int l) => Digit * most[l].ToString(CultureInfo.InvariantCulture).Length;
+            double span = Wide - 2 * Inside, share = (span - Gap * (lines.Count - 1)) / lines.Count;
+            bool beside = Enumerable.Range(0, lines.Count).All(l => Digits(l) + 8 + Letter * lines[l].name.Length <= share), apart = beside && most.Max() > 4 * most.Min();
+            double left = 1080.0 * width / height - Side - Wide, high = 8 + (beside ? 1 : lines.Count) * Row + 6 + Chart + 14, top = 1080 - Under - high, floor = top + high - 14, last = Math.Max(1, lines[0].counts[^1].picture - first);
             const string Fade = @"\fad(500,500)";
-            if (drawn) Line("Box", begin, stay, $@"{{{Fade}\an7\pos({S(left)},{S(top)})\bord0\1c&H1E140C&\1a&H20&\p1}}{Panel(Wide, high)}", 2);
-            if (drawn) Line("Box", begin, stay, $@"{{{Fade}\an7\pos({S(left + Inside)},{S(floor)})\bord0\1c&HB8A494&\1a&H80&\p1}}m 0 0 l {S(span)} 0 {S(span)} {S(2)} 0 {S(2)}", 3);
+            Line("Box", begin, stay, $@"{{{Fade}\an7\pos({S(left)},{S(top)})\bord0\1c&H1E140C&\1a&H20&\p1}}{Panel(Wide, high)}", 2);
             for (int l = 0; l < lines.Count; l++)
             {
                 var (name, colour, counts) = lines[l];
                 string tint = $@"\1c&H{Hex(colour)}&";
-                double y = top + 16 + l * Row;
-                Line("Box", begin, stay, $@"{{{Fade}\an7\pos({S(left + Inside + 110)},{S(y + 6)})\fs{Size(34)}}}{name}", 3);
-                var place = counts.Select(c => (x: left + Inside + span * (c.picture - first) / last, y: floor - 4 - Chart * c.count / most)).ToArray();
+                double x = left + Inside + (beside ? l * (share + Gap) : 0), y = top + 6 + (beside ? 0 : l * Row), right = x + Digits(l);
+                Line("Box", begin, stay, $@"{{{Fade}\an7\pos({S(right + 8)},{S(y + 5)})\fs{Size(24)}}}{name}", 3);
+                foreach (var (a, b, count, starts, stops) in Texts(counts, end))
+                    Line("Box", from + a, from + b, $@"{{\fad({(starts ? 500 : 0)},{(stops ? 500 : 0)})\an9\pos({S(right)},{S(y)}){tint}\fs{Size(30)}}}{count}", 3);
+                double start = apart ? x : left + Inside, length = apart ? share : span, scale = 1.05 * (apart ? most[l] : most.Max());
+                if (apart || l == 0) Line("Box", begin, stay, $@"{{{Fade}\an7\pos({S(start)},{S(floor)})\bord0\1c&HB8A494&\1a&H80&\p1}}m 0 0 l {S(length)} 0 {S(length)} {S(1.5)} 0 {S(1.5)}", 3);
+                var place = counts.Select(c => (x: start + length * (c.picture - first) / last, y: floor - 3 - Chart * c.count / scale)).ToArray();
                 for (int k = 0; k + 1 < counts.Count; k++)
                 {
                     double a = from + counts[k].picture / fps, b = from + (k + 2 < counts.Count ? counts[k + 1].picture / fps : end);
                     string ends = $@"\fad({(k == 0 ? 500 : 0)},{(k + 2 < counts.Count ? 0 : 500)})";
-                    if (k == 0 || counts[k].count != counts[k - 1].count) // as long as the number stays the same, so does the text
-                    {
-                        int until = k + 1;
-                        while (until < counts.Count && counts[until].count == counts[k].count) until++;
-                        double stop = from + (until < counts.Count ? counts[until].picture / fps : end);
-                        Line("Box", a, stop, $@"{{\fad({(k == 0 ? 500 : 0)},{(until < counts.Count ? 0 : 500)})\an9\pos({S(left + Inside + 92)},{S(y)}){tint}\fs{Size(44)}}}{counts[k].count}", 3);
-                    }
-                    if (drawn) Line("Box", a, b, $@"{{{ends}\an5\move({S(place[k].x)},{S(place[k].y)},{S(place[k + 1].x)},{S(place[k + 1].y)}){tint}\bord0\p1}}m {S(-7)} 0 b {S(-7)} {S(-9)} {S(7)} {S(-9)} {S(7)} 0 b {S(7)} {S(9)} {S(-7)} {S(9)} {S(-7)} 0", 5);
+                    Line("Box", a, b, $@"{{{ends}\an5\move({S(place[k].x)},{S(place[k].y)},{S(place[k + 1].x)},{S(place[k + 1].y)}){tint}\bord0\p1}}m {S(-5)} 0 b {S(-5)} {S(-6.6)} {S(5)} {S(-6.6)} {S(5)} 0 b {S(5)} {S(6.6)} {S(-5)} {S(6.6)} {S(-5)} 0", 5);
                 }
                 // The whole line as a thin area, of which a growing part is visible.
-                const double Half = 1.8;
+                const double Half = 1.4;
                 string P((double x, double y) p, double up) => $"{S(p.x)} {S(p.y - up)}";
                 string shape = "m " + P(place[0], Half) + " l " + string.Join(' ', place.Skip(1).Select(p => P(p, Half))) + " " + string.Join(' ', place.Reverse().Select(p => P(p, -Half)));
                 string Shown(double x) => $@"\clip({(int)Math.Round((left) * height / 1080)},0,{(int)Math.Round(x * height / 1080)},{height})";
-                if (drawn) Line("Box", begin, stay, $@"{{{Fade}\an7\pos(0,0){tint}\bord0{Shown(left + Inside)}\t(0,{(int)(1000 * last / fps)},{Shown(left + Inside + span)})\p1}}{shape}", 4);
+                Line("Box", begin, stay, $@"{{{Fade}\an7\pos(0,0){tint}\bord0{Shown(start)}\t(0,{(int)(1000 * last / fps)},{Shown(start + length)})\p1}}{shape}", 4);
             }
         }
 
         /// <summary>The latest reactions, the newest one at the bottom.</summary>
-        void Box(List<(int picture, string formula, string note)> reactions, double from, double end)
+        void Box(List<(int picture, string formula, string note)> reactions, double from, double begin, double end)
         {
             if (reactions.Count == 0) return;
-            const int Rows = 4, Row = 44, Top = 32, Right = 60, Low = 100, Edge = 14, Formula = 21, Note = 15;
+            const int Rows = 4, Row = 44, Top = 32, Edge = 14, Formula = 21, Note = 15;
             double Wide = Math.Clamp(2 * Edge + 7.4 * reactions.Max(r => r.note.Length), 280, 340);
-            double left = 1080.0 * width / height - Right - Wide, high = Top + Rows * Row + 6, top = 1080 - Low - high;
+            double left = 1080.0 * width / height - Side - Wide, high = Top + Rows * Row + 6, top = 1080 - Under - high;
             string corner = Panel(Wide, high);
             // Several at once appear one after the other, so that each can be seen.
             const double Apart = 0.5;
             var shown = new List<(double at, string formula, string note, int times)>();
             foreach (var (picture, formula, note) in reactions)
             {
-                double at = picture / fps;
+                double at = Math.Max(begin, picture / fps);
                 if (shown.Count > 0 && shown[^1].at + Apart > at) at = shown[^1].at + Apart;
                 if (at - picture / fps < 2) shown.Add((at, formula, note, 1));
             }
@@ -653,8 +772,8 @@ static class Film
 
         public override string ToString()
         {
-            string Style(string name, string font, int size, int bold, string colour, int place, int side, int bottom) =>
-                $"Style: {name},{font},{Size(size)},{colour},{colour},&H30100A06,&H30100A06,{bold},0,0,0,100,100,0,0,1,{Size(5)},0,{place},{Size(side)},{Size(side)},{Size(bottom)},1";
+            string Style(string name, string font, int size, int bold, string colour, int place, int left, int right, int edge) =>
+                $"Style: {name},{font},{Size(size)},{colour},{colour},&H30100A06,&H30100A06,{bold},0,0,0,100,100,0,0,1,{Size(5)},0,{place},{Size(left)},{Size(right)},{Size(edge)},1";
             return $"""
                 [Script Info]
                 ScriptType: v4.00+
@@ -663,10 +782,10 @@ static class Film
                 WrapStyle: 0
                 [V4+ Styles]
                 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-                {Style("Title", "Segoe UI Semibold", 92, 0, "&H00F4EEE8", 5, 110, 0)}
-                {Style("Caption", "Segoe UI Semibold", 46, 0, "&H00F4EEE8", 2, 160, 70)}
-                {Style("Box", "Segoe UI Semibold", 38, 0, "&H00F4EEE8", 7, 0, 0).Replace($",1,{Size(5)},0,", ",1,0,0,")}
-                {Style("Step", "Segoe UI", 26, 0, "&H50D8C8B8", 3, 70, 60)}
+                {Style("Title", "Segoe UI Semibold", 92, 0, "&H00F4EEE8", 5, 110, 110, 0)}
+                {Style("Caption", "Segoe UI Semibold", 42, 0, "&H00F4EEE8", 1, 60, 480, 44)}
+                {Style("Box", "Segoe UI Semibold", 38, 0, "&H00F4EEE8", 7, 0, 0, 0).Replace($",1,{Size(5)},0,", ",1,0,0,")}
+                {Style("Step", "Segoe UI", 26, 0, "&H50D8C8B8", 9, 40, 40, 30)}
                 [Events]
                 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 

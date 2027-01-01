@@ -5,11 +5,11 @@
   "shots": [
     {
       "recipe": "../recipes/28-colony.json",
-      "steps": 280000,
+      "steps": 500000,
       "from": 2555,
       "glow": 0.35,
-      "outline": "M=own",
-      "fill": "M=own",
+      "outline": "M=family",
+      "fill": "M=family",
       "colors": "W=#a3b3c8",
       "vivid": 1.8,
       "seconds": 25,
@@ -28,11 +28,12 @@
     },
     {
       "recipe": "../recipes/28-colony.json",
-      "steps": 280000,
+      "steps": 500000,
       "from": 4350,
       "glow": 0.35,
-      "outline": "M=own",
-      "fill": "M=own",
+      "outline": "M=family",
+      "fill": "M=family",
+      "divisions": 1,
       "colors": "W=#a3b3c8",
       "vivid": 1.8,
       "seconds": 40,
@@ -51,23 +52,27 @@
     },
     {
       "recipe": "../recipes/28-colony.json",
-      "steps": 280000,
+      "steps": 500000,
       "from": 34300,
       "glow": 0.35,
-      "outline": "M=own",
-      "fill": "M=own",
+      "outline": "M=family",
+      "fill": "M=family",
+      "divisions": 1,
+      "no-edge": true,
       "colors": "W=#a3b3c8",
       "vivid": 1.8,
-      "to": 270000,
-      "seconds": 48,
-      "follow": "0:113/69, 14:120/70, 46:132/82",
-      "zoom": "0:3, 6:2.6, 24:1.7, 44:1.2, 48:1.2",
+      "seconds": 49,
+      "every": "0:164, 12:164, 15.5:320, 45.5:320, 49:110",
+      "follow": "0:113/69, 12:122/74, 18.5:124/77, 24:131/81, 29:134/83, 39:134/83, 45:129/81, 49:129/81",
+      "zoom": "0:3, 6:2.6, 12:2.4, 18.5:1.8, 24:1.5, 29:1.22, 33:1.1, 39:0.96, 45:0.8, 49:0.78",
       "smooth": 0.35,
       "highlight": "2+,Z30,Z31,Z40",
-      "count": "cells=cells with genome,E=strands",
+      "count": "cells=cells,E=strands",
       "text": [
-        "1-7 Every cell goes on in the same way. Each new family gets its own colour",
-        "@100000+6 No rule counts the cells, and none tells them when to divide"
+        "1-7 Every cell goes on in the same way. Daughters get a colour close to that of their mother",
+        "13-20 No rule counts the cells, and none tells them when to divide",
+        "25-32 [#94a3b8]Grey walls[/] have no genome. They cannot grow, and shrink",
+        "42.5-48.3 One cell has become a colony of about thirty"
       ]
     }
   ]

@@ -276,6 +276,76 @@ public class CellTests
     }
 
     [Test]
+    public void ADivisionShinesAndTheDaughterLooksLikeHerMotherAtFirst()
+    {
+        var recipe = Recipe.Load(Path.Combine(RecipeTests.RecipeFolder, "15-dividing-cells.json"),
+            ["molecules=[]", "rules.29=off", "rules.30=off", .. "MBSEF".Select(e => $"elements.{e}.count=0")]);
+        var record = new List<Cell>();
+        long divided;
+        using (var e = Pinched(true, true).Place(recipe))
+        {
+            var cells = new CellRecord();
+            for (int after = 0; after < 3; after += cells.Divisions)
+            {
+                record.AddRange(cells.Update(e, new MoleculeAnalysis(e)));
+                if (e.Step > 40_000) Assert.Fail("it has not divided");
+                e.Run(500);
+            }
+            divided = record.First(c => c.Mother > 0).Step;
+        }
+        const int Each = 10;
+        var samples = Motion.Samples([.. Enumerable.Range(0, 200).Select(k => Math.Max(0, divided - 800) + (double)k * Each)]);
+        IEnumerable<Engine> Run()
+        {
+            using var e = Pinched(true, true).Place(recipe);
+            foreach (var (step, _) in samples)
+            {
+                e.Run(step - e.Step);
+                yield return e;
+            }
+        }
+        var look = new Look { Fill = [("M", "family")], Outline = [("M", "family")], Smoothness = 0, Record = record, Divisions = 1 };
+        var scenes = new Motion(look, recipe).Scenes(Run(), samples).ToList();
+        int birth = scenes.FindIndex(s => s.Areas.Select(a => a.cell).Distinct().Count() == 2);
+        Assert.That(birth, Is.GreaterThan(10).And.LessThan(100));
+        Assert.That(scenes[birth + 9].Halos, Has.Length.EqualTo(2), "mother and daughter");
+        var lit = Enumerable.Range(0, scenes.Count).Where(k => scenes[k].Halos.Length > 0).ToList();
+        Assert.That(lit[0] - birth, Is.InRange(0, 2), "not before there are two cells, otherwise it would be around both halves and then jump");
+        foreach (var (before, after) in scenes.Zip(scenes.Skip(1)))
+            foreach (var halo in after.Halos)
+                Assert.That(before.Halos.Where(h => Vector3.Distance(h.at, halo.at) < 1).Select(h => h.color.Length()).DefaultIfEmpty(0).Max(), Is.EqualTo(halo.color.Length()).Within(0.3f), "the light does not change suddenly");
+        Assert.That(lit[^1] - birth, Is.InRange(30, 75), "for one to two and a half seconds");
+        Assert.That(lit, Has.Count.EqualTo(lit[^1] - lit[0] + 1));
+        Vector3 Color(int scene, int cell) => scenes[scene].Areas.First(a => a.cell == cell).color;
+        Assert.That(Vector3.Distance(Color(birth, 1), Color(birth, 2)), Is.LessThan(0.01f));
+        var history = new CellHistory(record);
+        foreach (int cell in new[] { 1, 2 }) Assert.That(Vector3.Distance(Color(scenes.Count - 1, cell), history.ColorOf(cell)!.Value), Is.LessThan(0.01f));
+        Assert.That(Vector3.Distance(Color(scenes.Count - 1, 1), Color(scenes.Count - 1, 2)), Is.GreaterThan(0.1f));
+        Assert.That(new Motion(look with { Divisions = 0 }, recipe).Scenes(Run(), samples).All(s => s.Halos.Length == 0), "only if wanted");
+    }
+
+    [Test]
+    public void ColoursShowWhoDescendsFromWhom()
+    {
+        Cell At(long step, int id, int mother) => new(step, id, mother, 0, 50, 1, 3, "EE x3", id.ToString());
+        // Cell 4 comes from 1, 5 from 4, and 6 from 2. Number 7 is a mistake of a moment.
+        (int id, int mother)[] all = [(1, 0), (2, 0), (3, 0), (4, 1), (5, 4), (6, 2)];
+        var history = new CellHistory([.. new long[] { 0, 100, 200, 300, 400, 500 }.SelectMany(s => all.Select(c => At(s, c.id, c.mother))), At(100, 7, 3)]);
+        float Apart(int a, int b) => Vector3.Distance(Flat(a), Flat(b));
+        Vector3 Flat(int cell) => history.ColorOf(cell)!.Value is var c ? c / c.Length() : default; // the hue, whatever the brightness
+        float related = new[] { Apart(1, 4), Apart(4, 5), Apart(2, 6) }.Max(), others = (from a in all from b in all where Founder(a.id) != Founder(b.id) select Apart(a.id, b.id)).Min();
+        int Founder(int cell) => history.MotherOf(cell) is > 0 and var mother ? Founder(mother) : cell;
+        Assert.That(others, Is.GreaterThan(related));
+        Assert.That(history.IsCell(7), Is.False);
+        Assert.That(history.ColorOf(7), Is.EqualTo(history.ColorOf(3)));
+        Assert.That(history.CanBeNew(4, 0) && history.CanBeNew(4, 90) && !history.CanBeNew(4, 250), "it was there before step 250, so it is not new then");
+        // A large family of a single cell has as many different colours as it has cells.
+        var large = new CellHistory([.. Enumerable.Range(0, 5).SelectMany(s => Enumerable.Range(1, 30).Select(k => At(s, k, k / 2)))]);
+        var colours = Enumerable.Range(1, 30).Select(k => large.ColorOf(k)!.Value).ToArray();
+        Assert.That(colours.SelectMany((a, i) => colours.Skip(i + 1).Select(b => Vector3.Distance(a, b))).Min(), Is.GreaterThan(0.03f));
+    }
+
+    [Test]
     public void TwoAtomsOfOneCornerDoNotJoin()
     {
         // A wall folded so sharply that its atoms 0 and 3 touch, with an S next to both.

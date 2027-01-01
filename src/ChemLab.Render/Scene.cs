@@ -43,17 +43,31 @@ public sealed class Scene
     internal readonly Vector3[] Middle = [];
     /// <summary>For each entry of <see cref="Bonds"/>: how much of its length there is (less than 1 while it forms or breaks), its thickness, and how much it glows: above 0 because it is new, below 0 because it breaks.</summary>
     internal readonly (float length, float thickness, float heat)[] Growth = [];
-    internal readonly (Vector3 at, float strength, Vector3 color)[] Flashes = [];
+    internal readonly (int atom, Vector3 at, float strength, Vector3 color)[] Flashes = [];
     /// <summary>Atoms that are never drawn as loose ones in the background.</summary>
     internal bool[] Hidden { get; init; } = [];
     /// <summary>For each atom, its colour where it is shown clearly; <see cref="Color"/> is the one it has in the background.</summary>
     internal Vector3[] Clear { get; init; } = [];
     /// <summary>For each atom, the colour of the line around its molecule; black for none.</summary>
     internal Vector3[] Outline { get; init; } = [];
-    /// <summary>In 3D, for each atom of a bubble or in it, the middle of this bubble. It is cut open there, and it stays in one piece at the edge of the box. Null without bubbles.</summary>
-    internal Vector3?[]? Bubble { get; init; }
-    /// <summary>The insides of closed cells, the largest first.</summary>
-    internal (Vector3[] line, Vector3 color)[] Areas { get; init; } = [];
+    /// <summary>
+    /// For each atom of a cell or in it, the middle of this cell, which may have moved beyond the edges of the box. In 3D, a cell is cut open there.
+    /// It makes it possible to draw each cell in one piece. Null if cells do not matter.
+    /// </summary>
+    internal Vector3?[]? CellMiddle { get; init; }
+    internal IReadOnlyDictionary<int, Vector3>? MiddleByCell { get; init; }
+    /// <summary>For each atom of a visible molecule outside of cells, the middle of this molecule, where it has moved to. It may also be beyond the edges of the box.</summary>
+    internal Vector3?[]? LooseMiddle { get; init; }
+    /// <summary>
+    /// If the box has no edge: how far from their places atoms are still drawn that have to get to the other side of the box, and how visible each atom is
+    /// meanwhile, from 0 to 1. They fade and come back instead of jumping.
+    /// </summary>
+    internal (Vector3[] aside, float[] presence)? Crossing { get; init; }
+    internal Vector3? MiddleOfCell(int cell) => MiddleByCell is { } all && all.TryGetValue(cell, out var middle) ? middle : null;
+    /// <summary>The insides of closed cells, the largest first, and the numbers of the cells.</summary>
+    internal (Vector3[] line, int cell, Vector3 color)[] Areas { get; init; } = [];
+    /// <summary>Light around cells that have just divided: the middle and the radius of the cell.</summary>
+    internal (Vector3 at, float radius, Vector3 color)[] Halos { get; init; } = [];
     /// <summary>Spreading rings around bonds that form or break.</summary>
     internal (int atom, Vector3 at, float size, float strength, Vector3 color)[] Rings { get; init; } = [];
 
@@ -61,7 +75,7 @@ public sealed class Scene
     public Vector3 MiddleOf(int atom) => Middle[atom];
 
     internal Scene(long step, bool is3D, Vector3 box, string caption, Vector3[] position, Vector3[] middle, float[] radius, Vector3[] color,
-        float[] solid, bool[] whole, (int, Vector3)[] bonds, (float, float, float)[] growth, (Vector3, float, Vector3)[] flashes)
+        float[] solid, bool[] whole, (int, Vector3)[] bonds, (float, float, float)[] growth, (int, Vector3, float, Vector3)[] flashes)
     {
         (Step, Is3D, Box, Caption) = (step, is3D, box, caption);
         (Position, Middle, Radius, Color, Solid, Whole, Bonds, Growth, Flashes) = (position, middle, radius, color, solid, whole, bonds, growth, flashes);
@@ -174,6 +188,19 @@ public static class Colors
         uint h = 2166136261;
         foreach (char c in text) h = (h ^ c) * 16777619;
         return (int)(h >> 1);
+    }
+
+    /// <summary>A colour of this hue in degrees that looks as bright as the others, as far as a screen can show it (OKLCH).</summary>
+    public static Vector3 FromHue(float degrees, float brightness, float strength = 0.16f)
+    {
+        var (sin, cos) = MathF.SinCos(float.DegreesToRadians(degrees));
+        for (; ; strength -= 0.005f)
+        {
+            float a = strength * cos, b = strength * sin;
+            float l = MathF.Pow(brightness + 0.3963377774f * a + 0.2158037573f * b, 3), m = MathF.Pow(brightness - 0.1055613458f * a - 0.0638541728f * b, 3), s = MathF.Pow(brightness - 0.0894841775f * a - 1.2914855480f * b, 3);
+            var light = new Vector3(4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s, -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s, -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s);
+            if (strength <= 0 || Vector3.Min(light, Vector3.One - light) is { X: >= 0, Y: >= 0, Z: >= 0 }) return Vector3.Clamp(light, Vector3.Zero, Vector3.One);
+        }
     }
 
     /// <summary>Neighbouring numbers get clearly different hues.</summary>

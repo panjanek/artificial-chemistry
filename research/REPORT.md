@@ -1199,6 +1199,35 @@ With seed 1, there are 14 cells after 270,000 steps, and four more that are stil
 
 The film shows seed 1, the best of the three.
 
+I let seed 1 run on. It does not slow down, because at step 500,000, three quarters of the atoms are still loose. But its cells differ more and more: half of them have nine strands or fewer, and the largest one has 271.
+
+| Step | Cells with a genome | Walls without one | Strands | Strands in the largest cell |
+|---|---|---|---|---|
+| 100,000 | 4 | 5 | 28 | 11 |
+| 200,000 | 9 | 2 | 96 | 42 |
+| 300,000 | 13 | 3 | 216 | 84 |
+| 400,000 | 27 | 1 | 524 | 96 |
+| 430,000 (end of film 4) | **31** | 3 | 672 | 147 |
+| 500,000 | 39 | 2 | 1,036 | 271 |
+
+These numbers include cells that are still joined to another one.
+
+### Cells without a genome
+
+One of them is there on purpose: the empty wall that lies next to the first cell at the start, as a control. The others come from divisions. Of the 59 cells that had come off by step 500,000, ten had no strand from the beginning, and seven started with one to three strands and lost them. None of them ever got strands again. Their walls shrink to 12 atoms and break up after a while, so there are never more than a few at a time.
+
+The rules allow this. A joint is cut only if a particle that has touched a strand has arrived on both of its sides. This mark lasts for about 10,000 steps, though, and a strand can drift back to the other side in that time. Then the mark says "there is a genome here", but it is out of date.
+
+So these cells are to be expected, but they are not needed for anything. I tried marks that fade sooner, with one run each until step 320,000:
+
+| The mark fades (per round) | Cells that came off | Of these, without any strand | With one or two |
+|---|---|---|---|
+| 0.0005 (recipe 28) | 22 | 4 | 6 |
+| 0.002 | 14 | 1 | 6 |
+| 0.005 | 30 | **1** | 7 |
+
+Daughters with one or two strands remain. They are the real problem of small numbers: whether both sides get enough is left to chance.
+
 ### Two mistakes that looked like physics
 
 - **Cells vanished that were still there.** The program finds cells by walking around the areas that bonds enclose. Where a wall lay across itself, this failed, and an intact cell was missing from the count and lost its colour. Now a crossing counts as a corner.
@@ -1221,7 +1250,7 @@ The film shows seed 1, the best of the three.
 | 2, B of no use | 56, 28, 13, **4%** | -30 | -22 |
 | 3, B of no use | 56, 32, 26, **16%** | -19 | -21 |
 
-The last two columns are percentage points, as in section 23. In the control, every strand makes wall and pressure, with or without a B. Inside the cells, the shorter strands win in all six runs. Between the cells, strands with a B win only where the B does something.
+The last two columns are percentage points, as in section 23. In the control, every strand makes wall and pressure, with or without a B. Inside the cells, the shorter strands win in all six runs. Between the cells, strands with a B win only where the B does something. Seed 1 ran on until step 400,000 for the film. By then, **96%** of the strands have a B, and there are 33 cells with strands instead of six.
 
 Two things are clearer than in section 23. The cells are round and stay apart, so that one can see which one lives. And the outcome comes sooner, within 250,000 steps instead of 1.5 million, because the cells start with different shares, and because their walls wear out.
 
@@ -1256,7 +1285,7 @@ The last row is recipe 30, and the end of film 9. From step 25,500 to 28,250 the
 
 - **Designed:** the threads, their patience, and the wear of the wall. **Not designed:** when a cell divides, where, and who gets how many strands.
 - **The balance is delicate.** Growth and division must have about the same pace. With threads that start a little less often (0.0002 instead of 0.0003), one cell in seed 1 became more than twice as large as the others.
-- **Not every daughter lives.** Cells that get only one or two strands often lose them, and their empty walls shrink.
+- **Not every daughter lives.** Some get no strands at all, and those that get only one or two often lose them. Their empty walls shrink.
 - **Food runs out in the end.** The space holds a fixed number of atoms, so a colony cannot grow forever.
 
 ### New in the program
@@ -1264,4 +1293,37 @@ The last row is recipe 30, and the end of film 9. From step 25,500 to 28,250 the
 - Shots have more options: `vivid` for stronger colours of molecules, `loose` and `layer` for the loose atoms near a wall, `counter` for numbers without a diagram, `snapshots` for very large runs, and `fill "M=mix"` for cells that show the mixture of their strands. The box with the reactions is half as large.
 - `"at"` places a ring or a shell.
 - `fixed-box` lets the camera look at a point away from the middle of a 3D box. Before, the edge of the box moved along with the camera, and cells on it were drawn as tiny balls. In 3D, cells keep their colour when they open or join for a moment, and walls that stay open turn grey.
-- 361 automatic tests.
+- The numbers and their curves are in a flat panel in the lower right corner, captions begin on the left, and the step is at the top right. So the middle of the picture stays free.
+- `clean` keeps the pictures of every shot without words. New captions or another layout then take a minute or two instead of hours, and several shots can be drawn at the same time.
+- `chemlab join` puts films together, with crossfades and music.
+- A film can be made with 60 pictures per second and looks the same, see below.
+- `pieces` draws a long shot at several places at the same time. A piece follows the pictures and the colours before its start for a while. Even so, some atoms in a tightly packed wall end up in another place than in the piece before. So the atoms of that piece move there during its last half second. Across a joint, they then move no further than usual (0.032 atom diameters on average in a 3D cell, instead of 0.18 without this). Without edges of the box, a loose molecule can also be drawn at another side in the next piece, which does not know where it came from. In the big 3D colony, one strand vanished at a joint and another one jumped. So the next piece now draws this half second as well, and the piece before fades into it.
+- A larger picture shows the same as a small one. Before, the lines around cells, the glow and the shadows between atoms had a size in pixels, so in 4K they were only half as wide.
+- `fill "M=family"` gives daughters a colour close to that of their mother, `divisions` lets both shine for a moment when a cell divides, and `no-edge` draws every cell in one piece, see below.
+- 383 automatic tests.
+
+### Families, divisions, and cells at the edge
+
+**Cells that came apart in the picture.** In one shot, a cluster of yellow atoms and a red thread flickered in the middle of the 3D colony for a moment. They belonged to a cell that lies across the edge of the periodic space. As long as its wall is closed, the program knows that it is one cell, and draws it in one piece. But its wall opened a few times for some hundred steps. Then every molecule was on its own, and those beyond the edge appeared at the opposite side. The colony of recipe 28 had a similar problem: it has grown beyond the upper edge, so the rest of these cells was at the bottom of the picture.
+
+Three things solve this:
+
+- What belongs to a cell stays with it as long as this cell cannot be found.
+- The middle of each cell is followed as a path that goes on beyond the edge. A daughter starts next to her mother.
+- With `no-edge`, every cell is drawn once, where this path has led it. What leaks out of a cell stays near it.
+
+Three smaller faults of the same kind remained. When two free atoms in a cell join, it takes up to 100 steps in 3D until the program knows in which cell the new molecule is. Until then it was sometimes drawn in another cell, and then jumped. Now it is at once where the nearest atom of a wall is. A thread sometimes reaches from one cell into the next one, although these two are drawn at different sides. Each part of it is now drawn with the wall that it touches, otherwise it would hang in empty space. And a molecule that really moves from one cell to another may have to get to the other side of the picture. It fades and comes back there within 0.6 seconds.
+
+The simulation is the same as before. This only changes where things are drawn.
+
+**Colours of families.** All cells of a run are put in one row: daughters at both sides of a founder, each followed by her own descendants, and small families first. The place in this row is the hue. In the colony with 52 recorded cells, half of the daughters are within about 10 degrees of their mother on the colour circle. Two neighbours in the row also differ in brightness. A daughter starts with the colour of her mother and takes on her own within about two seconds.
+
+**Divisions.** Mother and daughter shine for about two seconds, but only if both have something inside. The light begins when there are two cells. At first it began a little earlier, around both halves together, and then jumped. A wall that closes again after it was open does not count as a new cell.
+
+### Sixty pictures per second without a new simulation
+
+A smaller time step would be the wrong way to get more pictures. Heat is random at every step, so a run with half the step is a different run: cells divide elsewhere and at other times, and no caption or camera would fit any more. The probabilities of the rules are given for one reaction round, that is, for five steps, so they would have to change as well.
+
+It is not necessary either. A film shows only a part of the steps that are calculated, and each picture is an average of the positions around its moment. At 60 pictures per second, 539 of the 613 seconds of the six films still have at least one step per picture. In the other 74 seconds, the slowest close-ups, two pictures sometimes lie within one step, down to 0.35 steps per picture. The average then moves on smoothly from one to the next.
+
+Five things in the drawing were counted in pictures instead of seconds, though: the pace of a film, how long and how brightly a new bond flashes, up to which pace bonds are stretched, how fast atoms and colours follow their averages, and how often atoms that overlap are pushed apart. All of them now depend on time. A test compares both rates: at a slow pace, an atom is less than 0.01 atom diameters from where it is at 30 pictures per second.

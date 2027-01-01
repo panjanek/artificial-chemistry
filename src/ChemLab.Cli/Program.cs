@@ -15,6 +15,7 @@ const string Help = """
       chemlab render <run folder> [options]   save single pictures (PNG) in <run folder>/frames
       chemlab video <run folder> [options]    make a video (MP4); needs ffmpeg
       chemlab film <film.json> [options]      make a video of several shots, described in a file
+      chemlab join <video> <video> ... --out <file>  put videos together, with music if wanted
       chemlab check <recipe.json>             explain a recipe and report likely mistakes
       chemlab bench [options]                 measure the speed of this machine
 
@@ -79,6 +80,7 @@ const string Help = """
     4 until second 10, and then gradually less until it is 1 at second 20.
       --seconds <s>        length (default: 30)
       --every <n> *        steps between pictures: 2 to 5 shows how atoms connect, 40 how molecules move.
+                           It is meant for 30 pictures per second; with another --fps, the speed stays the same.
                            "3..20" with --follow: 3 while the followed molecule changes, otherwise up to 20
       --smooth <s>         movements are averaged over about twice this time, which removes the
                            trembling; 0 shows it (default: 0.2)
@@ -102,7 +104,11 @@ const string Help = """
                            moment. The simulation stays the same (default: 0)
       --fill <list>        fill closed cells whose wall contains the element, as for --outline. With M=own,
                            every cell gets a colour of its own, and those without molecules inside are grey.
-                           In 3D, the walls of bubbles get these colours, and --cut opens each in its middle
+                           In 3D, the walls of bubbles get these colours, and --cut opens each in its middle.
+                           M=family (also for --outline): daughters get a colour close to that of their mother
+      --divisions <x>      with --fill: mother and daughter shine for a moment when a cell divides, e.g. 1
+      --no-edge            with --fill: every cell is drawn once and in one piece, also where it has grown
+                           beyond the edge of the box. Otherwise, the rest of it is at the opposite side
       --reactions <when>   a box with the latest reactions of the followed molecule, from second 0-36, or all
                            the time: all. The words below each one are the remark behind its rule in the
                            recipe: "A0 + B0 -> A1-B1 // they join"
@@ -118,11 +124,21 @@ const string Help = """
       --fade <s>           from and to black (default: 0)
       --fps <n>            pictures per second (default: 30)
       --quality <n>        lower is better and larger (default: 20)
+      --clean <folder>     keep a video of each shot without words in this folder. As long as only words change,
+                           they are drawn onto these pictures, and nothing is rendered again. Several shots can
+                           be made at the same time by several calls with --shot. Empty it after a new build
       --out <file>         default: <run folder>/video.mp4
 
-    Options for film: --size, --fps, --quality, --out, --title, --subtitle, --fade, --threads, --quiet and
+    Options for film: --size, --fps, --quality, --out, --title, --subtitle, --fade, --clean, --threads, --quiet and
       --shot <n>           only this shot, for trying things out
+      --pieces <n>         with --clean: draw each shot at this many places at the same time (default: 1). Each of them
+                           needs as much memory as the whole shot
       --crossfade <s>      between shots (default: 1)
+      --joined <s>         for a film that becomes a part of a longer video: how long the cross-fades at its ends
+                           will be. Numbers and boxes in the corners then make room for those of the next film
+
+    Options for join: --out <file>, --crossfade, --fade, --quality, --threads and
+      --music <file>       this music, again from its beginning if it is too short; it fades out at the end
     """;
 
 try
@@ -136,6 +152,7 @@ try
         case "render": Pictures.Render(options); return 0;
         case "video": Film.Video(options); return 0;
         case "film": Film.FromFile(options); return 0;
+        case "join": Film.Join(options); return 0;
         case "sweep": Explore.SweepRecipe(options); return 0;
         case "search": Explore.SearchRules(options); return 0;
         case "growth": Explore.Growth(options); return 0;
@@ -224,9 +241,9 @@ static void Print(RunFolder folder, Summary s)
 sealed class Options
 {
     /// <summary>Options without a value.</summary>
-    public static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "fixed-box", "snapshots", "controls", "no-growth", "random"];
+    public static readonly HashSet<string> Flags = ["force", "quiet", "no-label", "no-box", "fixed-box", "no-edge", "snapshots", "controls", "no-growth", "random"];
     readonly List<(string name, string value)> options = [];
-    readonly string? target;
+    readonly List<string> targets = [];
     public string Command { get; }
 
     public Options(string[] args)
@@ -241,12 +258,13 @@ sealed class Options
                 else if (i + 1 < args.Length && !args[i + 1].StartsWith("--")) options.Add((name, args[++i]));
                 else throw new RecipeException($"--{name} needs a value");
             }
-            else if (target is null) target = args[i];
+            else if (targets.Count == 0 || Command == "join") targets.Add(args[i]);
             else throw new RecipeException($"unexpected argument '{args[i]}'");
         }
     }
 
-    public string Target(string what) => target ?? throw new RecipeException($"'{Command}' needs {what}");
+    public string Target(string what) => Targets(what)[0];
+    public IReadOnlyList<string> Targets(string what) => targets.Count > 0 ? targets : throw new RecipeException($"'{Command}' needs {what}");
     public void Allow(params string[] names)
     {
         foreach (var (name, _) in options) if (!names.Contains(name)) throw new RecipeException($"'{Command}' has no option --{name}");
@@ -254,6 +272,8 @@ sealed class Options
     public bool Has(string name) => options.Any(o => o.name == name);
     public IEnumerable<string> All(string name) => options.Where(o => o.name == name).Select(o => o.value);
     public string? Text(string name) => All(name).LastOrDefault();
+    /// <summary>All options but these, as text.</summary>
+    public IEnumerable<string> Except(params string[] names) => options.Where(o => !names.Contains(o.name)).Select(o => $"{o.name}={o.value}");
     public double Number(string name, double otherwise) => Text(name) is not { } t ? otherwise
         : double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v >= 0 ? v : throw new RecipeException($"--{name} needs a number, got '{t}'");
     public long Whole(string name, long otherwise) => Number(name, otherwise) is var v && v == Math.Floor(v) && v < 1e15 ? (long)v : throw new RecipeException($"--{name} needs a whole number");

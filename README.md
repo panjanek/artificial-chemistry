@@ -135,7 +135,7 @@ The column `atoms` names an atom in the wall. With it, `--follow` keeps the cell
 
 [Recipe 15](recipes/15-dividing-cells.json) is a cell that makes its own membrane, grows and divides. In [recipe 16](recipes/16-nucleus.json) it has a nucleus. The cells of [recipe 22](recipes/22-round-cells.json) are rounder and stay apart, because particles that cannot leave press the wall outwards. In [recipe 24](recipes/24-genome-cells.json) the genome is needed for all of it: it makes the wall, the particles and a thread that pulls the walls together, and the neck is only cut if there is genome on both sides. Without the genome, nothing happens at all.
 
-In [recipe 28](recipes/28-colony.json), one such cell becomes a colony of round cells. In recipe 24 the cells stop dividing after a while, because their strands wait for food, or for a loose atom that is caught in the wrong place. Section 24 of the [report](research/REPORT.md) has the causes one by one. With seed 1, there are 14 separate cells after 270,000 steps, and four more that are still joined to their neighbours.
+In [recipe 28](recipes/28-colony.json), one such cell becomes a colony of round cells. In recipe 24 the cells stop dividing after a while, because their strands wait for food, or for a loose atom that is caught in the wrong place. Section 24 of the [report](research/REPORT.md) has the causes one by one. With seed 1, there are 14 separate cells after 270,000 steps, and four more that are still joined to their neighbours. After 430,000 steps (`--steps 430000`) there are 31 in all.
 
 `"at": [70, 30]` places a single ring or shell with its middle at this point. Without it, all of them are spread evenly over the space. `"outside": true` places molecules anywhere except in rings and shells. Recipes 24 and 25 use this for particles that destroy a genome outside of a cell.
 
@@ -163,7 +163,7 @@ molecules with B in cells: 50% at first, 100% at last; selection between cells +
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe sweep recipes/27-cheaters.json --seeds 4 --no-growth --variant "B is of no use: rules.12=F1 + M0 -> F1 + M12 @0.005"
 ```
 
-[Recipe 29](recipes/29-round-cheaters.json) does the same with the round cells of recipe 28, which are easier to tell apart. Six cells start with different shares of both kinds of strands. After 250,000 steps, 83, 71 and 55% of the strands had a B in three runs. If B is of no use, it was 20, 4 and 16%.
+[Recipe 29](recipes/29-round-cheaters.json) does the same with the round cells of recipe 28, which are easier to tell apart. Six cells start with different shares of both kinds of strands. After 250,000 steps, 83, 71 and 55% of the strands had a B in three runs. If B is of no use, it was 20, 4 and 16%. The first run was continued to 400,000 steps for film 10, and ended with 96%.
 
 ## Exploring
 
@@ -251,7 +251,7 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 
 | Option | Meaning |
 |---|---|
-| `--every 3` | Steps between pictures: 2 to 5 shows how atoms connect, 40 how molecules move, and much more is a time lapse |
+| `--every 3` | Steps between pictures: 2 to 5 shows how atoms connect, 40 how molecules move, and much more is a time lapse. The number is for 30 pictures per second; with another `--fps`, the video runs at the same speed |
 | `--every 3..20` | Slow while the followed molecule gains or loses a bond, faster in between |
 | `--highlight EABF,E*F` | Draw only these molecules clearly. The default, `2+`, is every molecule |
 | `--faint 0.05`, `--glow 0.5` | How visible everything else is, and how much the highlighted molecules glow |
@@ -263,13 +263,17 @@ Atoms tremble much faster than molecules move. A video therefore shows every ato
 | `--stretch 1.3` | Draw a bond that catches a free atom long and glowing at first, and let it pull the atom in. This changes the picture only |
 | `--snap 1.4` | Draw a bond that breaks in red, and let its two sides jump apart for a moment. This changes the picture only as well |
 | `--fill M=own` | Colour the inside of each closed cell whose wall contains M. `own`, also for `--outline`, gives every cell its own colour, and cells without molecules inside are grey. `mix` is the colour of the outlines of the molecules inside, each by its share. In 3D, the walls of bubbles get these colours, a wall that stays open turns grey, and `--cut` opens each bubble in its own middle |
+| `--fill M=family` | As `own`, also for `--outline`, but daughters get a colour close to that of their mother. A daughter begins with the colour of her mother and takes on her own within about two seconds |
+| `--divisions 1` | With `--fill`: mother and daughter shine softly for about two seconds when a cell divides. This is only for divisions after which both have something inside |
+| `--no-edge` | With `--fill`: every cell is drawn once and in one piece, also where it has grown or moved beyond the edge of the box. Without it, the rest of such a cell appears at the opposite side. In 2D, loose atoms go on as far as the picture reaches |
 | `--reactions all` | A box with the latest reactions of the followed molecule, in the colours of its atoms, and with the remarks from the recipe. `--reactions 5-37` shows it from second 5 to 37 |
-| `--count "G=predators,B=prey"` | A box with the number of molecules that contain G or B, and how it changes. `E!B=cheaters` counts those with E but without B, and `cells=cells` closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. Both boxes use the same corner; `--count-at middle` moves this one half way up |
-| `--counter cells=cells` | The same numbers without a box and without lines |
+| `--count "G=predators,B=prey"` | A flat panel with the number of molecules that contain G or B, and how it changes. `E!B=cheaters` counts those with E but without B, and `cells=cells` closed cells with molecules inside. `"40-68 G=predators"` shows it from second 40 to 68. If the numbers are of very different size, each gets a curve of its own. The panel and the box with the reactions use the same place, the lower right corner. Captions begin on the left and end before it |
+| `--counter cells=cells` | The same numbers without a panel and without curves |
 | `--snapshots` | Show only moments of which there is a snapshot, so that nothing has to be calculated again. For large runs with a small `snapshotEvery` |
 | `--fixed-box` | 3D: with `--follow`, only the camera moves. Without it, the edge of the box moves along, and whatever lies on it is drawn smaller. This is for close-ups away from the middle of a box with large cells |
 | `--cut 1`, `--open H,T` | 3D: cut away the front half, here only of atoms H and T, to look into a bubble |
 | `--text "2-7 A strand"` | A caption. `"@1200+5 The first copy"` starts it at step 1,200 |
+| `--clean pictures` | Keep the pictures without words in this folder, one video for each shot. As long as only words change (captions, numbers, reactions), they are drawn onto the old pictures in a minute or two. Empty the folder when the program itself has changed |
 
 Most of them can change during the video: `--zoom "0:4, 10:4, 20:1"` stays at 4 until second 10 and has moved out to 1 by second 20. How a strand catches its first atoms:
 
@@ -295,7 +299,19 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --out videos/1-replicator.mp4
 ```
 
-It runs the recipes first and keeps them in `runs/films` in the current folder, so that a second attempt is quicker. Runs and videos get large, so it is a good idea to start it from a folder outside the repository.
+Drawing takes long, above all for large 3D spaces. With `--clean <folder>`, several calls can work on one film at the same time, each on one shot (`--shot 1`, `--shot 2` and so on), and a last call without `--shot` puts the shots together and draws the words. `--pieces 4` draws each shot at four places at the same time, and joins the pieces.
+
+For the final version, `--size 3840x2160 --fps 60` makes the same film larger and smoother. The simulation stays the same: the additional pictures show steps that lie between the usual ones and, where there are not enough steps, averages between them.
+
+`chemlab join` puts finished videos of the same size one after the other, with music if there is any. Music that is too short starts again, and fades out at the end:
+
+```powershell
+src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe join videos/1-replicator.mp4 videos/3-predators.mp4 --out videos/all.mp4 --crossfade 1.5 --music song.mp3
+```
+
+If a film is meant for that, make it with `--fade 0 --joined 1.5`: then its numbers and boxes in the corners leave early enough for those of the next film.
+
+`film` runs the recipes first and keeps them in `runs/films` in the current folder, so that a second attempt is quicker. Runs and videos get large, so it is a good idea to start it from a folder outside the repository.
 
 ### How it works
 

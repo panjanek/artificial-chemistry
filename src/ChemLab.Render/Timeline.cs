@@ -73,16 +73,18 @@ public static class Timeline
         return s => line.At(s) is var (a, b, x) ? (a.slow * Math.Pow(b.slow / a.slow, x), a.fast * Math.Pow(b.fast / a.fast, x)) : default;
     }
 
-    /// <summary>The step that each picture shows. Ends when there are enough pictures or the run is over.</summary>
+    /// <summary>The step that each picture shows. Ends when there are enough pictures or the run is over. A pace is given for 30 pictures per second.</summary>
     /// <param name="events">Steps at which something happens that deserves slow motion, in order.</param>
     public static List<double> Steps(Func<double, (double slow, double fast)> pace, long first, long last, int count, double framesPerSecond, IReadOnlyList<long> events)
     {
         var steps = new List<double>();
+        double share = 30 / framesPerSecond;
         int next = 0;
         for (double step = first; steps.Count < count && step <= last;)
         {
             steps.Add(step);
             var (slow, fast) = pace(steps.Count / framesPerSecond);
+            (slow, fast) = (slow * share, fast * share);
             while (next < events.Count && events[next] < step) next++;
             double distance = Math.Min(next < events.Count ? events[next] - step : double.MaxValue, next > 0 ? step - events[next - 1] : double.MaxValue);
             // Slow from 0.6 seconds before until 0.6 seconds after the event. A speed that is proportional to the distance

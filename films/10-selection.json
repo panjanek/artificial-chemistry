@@ -5,7 +5,7 @@
   "shots": [
     {
       "recipe": "../recipes/29-round-cheaters.json",
-      "steps": 250000,
+      "steps": 400000,
       "from": 1500,
       "glow": 0.3,
       "outline": "B=#38bdf8,E=#fb923c",
@@ -28,28 +28,29 @@
     },
     {
       "recipe": "../recipes/29-round-cheaters.json",
-      "steps": 250000,
+      "steps": 400000,
       "from": 2500,
       "glow": 0.3,
       "outline": "B=#38bdf8,E=#fb923c",
       "fill": "M=mix",
+      "divisions": 1,
       "colors": "W=#a3b3c8,Z=#7a6330",
       "vivid": 1.8,
       "highlight": "2+,Z30,Z31,Z40",
-      "seconds": 72,
-      "every": "0:20, 3:90, 12:130, 16:90, 26:90, 30:130, 34:90, 46:90, 50:130, 72:172",
-      "follow": "0:100/56.25, 10.5:100/56.25, 13.5:35/85, 27:35/86, 32:41/27, 47:41/27, 52:88/40, 72:88/40",
-      "zoom": "0:1, 11:1, 16:3.4, 25.5:3.4, 30:1.4, 35:1.95, 45.5:1.95, 51:1, 72:1",
+      "seconds": 92,
+      "every": "0:20, 3:90, 12:130, 16:90, 26:90, 30:130, 34:90, 46:90, 50:130, 62:153, 66:232, 88:232, 92:110",
+      "follow": "0:100/56.25, 10.5:100/56.25, 13.5:35/85, 27:35/86, 32:41/27, 47:41/27, 52:88/40, 92:88/40",
+      "zoom": "0:1, 11:1, 16:3.4, 25.5:3.4, 30:1.4, 35:1.95, 45.5:1.95, 51:1, 92:1",
       "smooth": 0.3,
-      "count": "B=strands that make wall,E!B=strands that do not",
+      "count": "B=make wall,E!B=do not",
       "text": [
         "1-8 At first, the [#fb923c]orange[/] strands get ahead, because they are copied faster",
         "@46500+8 But they make no wall. This cell is full of them: it gets smaller and smaller",
         "@104000+7 Cells full of [#38bdf8]blue[/] strands grow, and divide",
-        "@152000+7 So the [#38bdf8]blue[/] strands win in the end, although they are copied more slowly",
-        "66-71 No rule compares the cells: this is natural selection"
-      ],
-      "count-at": "middle"
+        "@152000+7 Now there are about three times as many [#38bdf8]blue[/] strands, although they are copied more slowly",
+        "67-74 Their daughters grow, and divide as well",
+        "83-91 No rule compares the cells. But by now, almost all strands make wall: this is natural selection"
+      ]
     }
   ]
 }

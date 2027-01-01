@@ -14,6 +14,8 @@ public sealed record Compartment(int[] Wall, Vector2[] Outline, double Area, int
     /// <summary>The molecules in it, but not in a smaller compartment inside: name and number. Those with compartments of their own are left out.</summary>
     public Dictionary<string, int> Contents { get; } = [];
     public int Molecules => Contents.Values.Sum();
+    /// <summary>In 2D: an atom of each of these molecules (current index).</summary>
+    internal List<int> Members { get; } = [];
 }
 
 /// <summary>
@@ -99,6 +101,7 @@ public static class Compartments
             if (engine.BondCount(i) == 0 || !done.Add(analysis.MoleculeOf[i]) || Innermost(i) is not (>= 0 and var c)) continue;
             string name = analysis.NameOf(i);
             found[c].Contents[name] = found[c].Contents.GetValueOrDefault(name) + 1;
+            found[c].Members.Add(i);
         }
         return found;
     }
