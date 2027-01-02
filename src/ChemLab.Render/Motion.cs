@@ -845,22 +845,38 @@ public sealed class Motion(Look look, Recipe recipe)
         var (drawn, catches) = Catch(picture, solid, sticks);
         var breaks = Separate(picture, solid, ref drawn);
         var (place, middle) = Gather(here, drawn);
+        var middles = CellMiddles(here.Homes, place);
+        var loose = LooseMiddles(here.Homes, middles, place, middle, solid);
+        // The light of a bond is where the picture shows it. Without edges of the box, an atom that a cell has just lost may already be at the other side, invisible.
+        (int atom, Vector3 at) Between(int a, int b)
+        {
+            bool Stays(int i) => (middles?[i] ?? loose?[i]) is not null;
+            if (Stays(a) == Stays(b) ? solid[b] > solid[a] + 0.5f : Stays(b)) (a, b) = (b, a);
+            return (a, place[a] + Offset(place[a], place[b]) / 2);
+        }
         var glow = flashes.Where(f => f.picture <= picture + 6 / tick).Select(f =>
         {
             float age = (float)((picture - f.picture) * tick), strength = f.strength * (age < 0 ? MathF.Exp(-age * age / 6) : MathF.Exp(-age / 9)) * Math.Max(solid[f.a], solid[f.b]);
-            return (atom: f.a, at: place[f.a] + Offset(place[f.a], place[f.b]) / 2, strength, f.formed ? FormedColor : BrokenColor);
+            var (atom, at) = Between(f.a, f.b);
+            return (atom, at, strength, f.formed ? FormedColor : BrokenColor);
         }).Where(f => f.strength > 0.01f).ToArray();
         var rings = catches.Where(c => c.Value.since is >= 0 and < RingTime).Select(c =>
         {
             float share = c.Value.since / RingTime;
-            return (atom: c.Key.a, at: place[c.Key.a] + Offset(place[c.Key.a], place[c.Key.b]) / 2, size: 0.6f + 1.3f * MathF.Sqrt(share), strength: c.Value.strength * (1 - share) * (1 - share), color: Renderer.HotColor);
+            var (atom, at) = Between(c.Key.a, c.Key.b);
+            return (atom, at, size: 0.6f + 1.3f * MathF.Sqrt(share), strength: c.Value.strength * (1 - share) * (1 - share), color: Renderer.HotColor);
         }).Concat(breaks.Where(b => b.Value.since is >= 0 and < RingTime && b.Value.strength > 0.01f).Select(b =>
         {
             float share = b.Value.since / RingTime;
-            return (atom: b.Key.a, at: place[b.Key.a] + Offset(place[b.Key.a], place[b.Key.b]) / 2, size: 0.5f + 1.7f * MathF.Sqrt(share), strength: 2.8f * b.Value.strength * (1 - share) * (1 - share), color: Renderer.BreakingColor);
+            var (atom, at) = Between(b.Key.a, b.Key.b);
+            return (atom, at, size: 0.5f + 1.7f * MathF.Sqrt(share), strength: 2.8f * b.Value.strength * (1 - share) * (1 - share), color: Renderer.BreakingColor);
         })).ToArray();
         // The bond that is about to break shines red.
-        glow = [.. glow, .. breaks.Where(b => b.Value.since < 0.25f && b.Value.strength > 0.01f).Select(b => (b.Key.a, place[b.Key.a] + Offset(place[b.Key.a], place[b.Key.b]) / 2, 1.8f * b.Value.strength * (b.Value.since < 0 ? MathF.Pow(1 + b.Value.since / Tear, 2) : 1 - b.Value.since / 0.25f), Renderer.BreakingColor))];
+        glow = [.. glow, .. breaks.Where(b => b.Value.since < 0.25f && b.Value.strength > 0.01f).Select(b =>
+        {
+            var (atom, at) = Between(b.Key.a, b.Key.b);
+            return (atom, at, 1.8f * b.Value.strength * (b.Value.since < 0 ? MathF.Pow(1 + b.Value.since / Tear, 2) : 1 - b.Value.since / 0.25f), Renderer.BreakingColor);
+        })];
         var ends = new List<(int, Vector3)>(2 * sticks.Length);
         var growing = new List<(float, float, float)>(2 * sticks.Length);
         foreach (var (a, b, growth, turns) in sticks)
@@ -893,9 +909,7 @@ public sealed class Motion(Look look, Recipe recipe)
             for (int i = 0; i < line.Length; i++) line[i] = i == 0 ? place[a.wall[0]] : line[i - 1] + Offset(place[a.wall[i - 1]], place[a.wall[i]]);
             return (line, a.cell, a.color);
         }).ToArray();
-        var middles = CellMiddles(here.Homes, place);
         var halos = look.Divisions > 0 && here.Homes is { } homes ? Shining(homes, picture, place, clear, around, areas) : [];
-        var loose = LooseMiddles(here.Homes, middles, place, middle, solid);
         return new Scene(here.Step, is3D, box, here.Caption, place, middle, radius, color, solid, whole, [.. ends], [.. growing], glow) { Hidden = hidden, Clear = clear, Outline = around, Rings = rings, Areas = areas, CellMiddle = middles, LooseMiddle = loose, Crossing = Cross(here.Homes, middles, loose, place, middle), MiddleByCell = here.Homes is null ? null : new Dictionary<int, Vector3>(middleOf), Halos = halos };
     }
 

@@ -262,15 +262,16 @@ public sealed class Renderer
                 }
             }
             foreach (var (atom, at, strength, color) in scene.Flashes)
-                foreach (var copy in Images(Where(atom, at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength), true);
+                foreach (var copy in Images(Where(atom, at), 2)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, 1.1f, color * (0.28f * strength * Presence(atom)), true);
 
             foreach (var (atom, at, size, strength, color) in scene.Rings)
-                foreach (var copy in Images(Where(atom, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, color * (0.6f * strength * Emphasis(atom)), true, true);
+                foreach (var copy in Images(Where(atom, at), 3)) if (Sharpness(-1, copy) > 0.3f) AddSpot(copy, size, color * (0.6f * strength * Emphasis(atom) * Presence(atom)), true, true);
             if (scene.Outline.Length > 0) AddOutlines(solid);
             foreach (var (at, radius, color) in scene.Halos)
                 foreach (var copy in Images(OfCell(at), 2 * radius)) AddHalo(copy, radius, color);
 
             Vector3 OfCell(Vector3 middle) => view.NoEdge ? middle - centre : From(middle);
+            float Presence(int atom) => view.NoEdge && scene.Crossing is { } crossing && crossing.presence[atom] is var p ? p * p * (3 - 2 * p) : 1;
             Vector3 Aside(int atom) => view.NoEdge && scene.Crossing is { } crossing ? crossing.aside[atom] : default;
             Vector3 Where(int atom, Vector3 at) => Aside(atom) + (scene.CellMiddle?[atom] is { } middle && (scene.Is3D || view.NoEdge) ? OfCell(middle) + scene.Offset(middle, at)
                 : view.NoEdge && scene.LooseMiddle?[atom] is { } loose ? OfCell(loose) + at - scene.Middle[atom] : From(at));

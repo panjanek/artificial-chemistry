@@ -1314,6 +1314,8 @@ Three things solve this:
 
 Three smaller faults of the same kind remained. When two free atoms in a cell join, it takes up to 100 steps in 3D until the program knows in which cell the new molecule is. Until then it was sometimes drawn in another cell, and then jumped. Now it is at once where the nearest atom of a wall is. A thread sometimes reaches from one cell into the next one, although these two are drawn at different sides. Each part of it is now drawn with the wall that it touches, otherwise it would hang in empty space. And a molecule that really moves from one cell to another may have to get to the other side of the picture. It fades and comes back there within 0.6 seconds.
 
+One fault of this kind was left in the 3D films: faint coloured specks that lit up in empty space. When a cell loses an atom, this atom is free, and a free atom may be drawn at the opposite side. The light of the breaking bond was drawn at the same place. It now stays at the cell that loses the atom. At least one very dim speck is left in the final video, at about 7:57 and for half a second; its cause is not known yet.
+
 The simulation is the same as before. This only changes where things are drawn.
 
 **Colours of families.** All cells of a run are put in one row: daughters at both sides of a founder, each followed by her own descendants, and small families first. The place in this row is the hue. In the colony with 52 recorded cells, half of the daughters are within about 10 degrees of their mother on the colour circle. Two neighbours in the row also differ in brightness. A daughter starts with the colour of her mother and takes on her own within about two seconds.

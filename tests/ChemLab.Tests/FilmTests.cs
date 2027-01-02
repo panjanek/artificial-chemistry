@@ -580,6 +580,29 @@ public class FilmTests
         Assert.That(crossed, Is.GreaterThan(1));
     }
 
+    [Test]
+    public void TheLightOfABondStaysAtTheCellThatLosesAnAtom()
+    {
+        // Half of the cell is beyond the edge. A freed atom is loose again, so it is at the other side of the box, where nothing of the cell is.
+        // The pairs have the lower numbers, so they come first in each bond.
+        var recipe = Make("""
+            "M": { "count": 0, "color": "#ffffff" }, "A": { "count": 0, "color": "#ff0000" }
+            """, molecules: """{ "structure": "A0-A0", "count": 75 }, { "ring": "M1", "size": 24, "at": [0.5, 15] }""", rules: "\"A0-A0 -> A0 + A0 @1\", " + "\"A0 + M1 -> A1-M2 @0.3\", \"A1-M2 -> A0 + M1 @0.01\"", size: 30);
+        var scenes = Film(recipe, Every(5, 200), new Look { Fill = [("M", "own")], Smoothness = 2 }).scenes;
+        int broken = 0;
+        foreach (var s in scenes.Skip(40)) // the pairs are gone
+        {
+            Vector3[] wall = [.. Enumerable.Range(150, 24).Select(a => Drawn(s, a)!.Value)];
+            foreach (var (atom, at, _, color) in s.Flashes.Where(f => f.strength > 0.02f))
+            {
+                if (color.Y < 0.5f) broken++; // red
+                var seen = s.CellMiddle![atom] is { } cell ? cell + s.Offset(cell, at) : s.LooseMiddle![atom] is { } own ? own + at - s.Middle[atom] : at;
+                Assert.That(wall.Min(w => Vector3.Distance(w, seen)), Is.LessThan(4), $"at step {s.Step}, the light is at {seen}");
+            }
+        }
+        Assert.That(broken, Is.GreaterThan(20));
+    }
+
     /// <summary>Where an atom is drawn if the box has no edge.</summary>
     static Vector3? Drawn(Scene s, int a) => (s.CellMiddle![a] is { } cell ? cell + s.Offset(cell, s.Position[a]) : s.LooseMiddle![a] is { } own ? own + s.Position[a] - s.Middle[a] : (Vector3?)null) + s.Crossing!.Value.aside[a];
 
