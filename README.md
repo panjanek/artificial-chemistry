@@ -1,10 +1,46 @@
 # Artificial Chemistry
 
-A command line simulator for experimenting with artificial chemistries. Atoms are soft balls that move, collide and bond in 2D or 3D, and react by simple local rules written in a text file. The goal is to find out what emerges: polymers, membranes, molecules that copy themselves, and eventually something like cells.
+A command line simulator for experimenting with artificial chemistries. Atoms are soft balls that move, collide and bond in 2D or 3D, and react by simple local rules written in a text file. The goal is to find out what emerges. So far these are polymers, membranes, molecules that copy themselves, predators that feed on them, and cells with a genome that grow, divide and compete, in 2D and in 3D.
 
-![Four artificial cells, each molecule in its own colour; the membrane of the red one has torn](research/media/step2-cells.png)
+![A colony of cells in 3D, every cell in its own colour](research/media/shot-colony-3d.jpg)
 
-Work in progress. Findings, design and roadmap are in [research/REPORT.md](research/REPORT.md). The first version of this project, a GPU application with a 3D view, is kept in `legacy/` for reference.
+*Cells in 3D. This colony grew from nine cells with a genome inside ([recipe 30](recipes/30-family-3d.json), 658,000 atoms). The red lines are threads that will divide a cell.*
+
+No rule counts the cells, and none tells a cell when or where to divide. The parts of the cells and their rules were designed, though. What is new here and what is not is in [section 25 of the report](research/REPORT.md#25-the-full-video-and-what-is-new). Experiments, design and roadmap are in the same [report](research/REPORT.md). The first version of this project, a GPU application with a 3D view, is kept in `legacy/` for reference.
+
+## Gallery
+
+The pictures are from the [films](#videos), which are made with this program.
+
+### In two dimensions
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="research/media/shot-strand.jpg" alt="A strand of four atoms with a nearly finished copy beside it"><br>A strand of four atoms builds a copy of itself from loose ones (<a href="recipes/07-replicator-proofreading.json">recipe 07</a>)</td>
+<td width="33%" valign="top"><img src="research/media/shot-hunt.jpg" alt="Two red strands among many green ones"><br>Predators (red) can only copy themselves with an atom that they take from their prey (green) (<a href="recipes/23-one-predator.json">recipe 23</a>)</td>
+<td width="33%" valign="top"><img src="research/media/shot-thread.jpg" alt="A round cell with coloured strands and a long yellow thread inside"><br>A cell in 2D. Its genome makes the wall, the pressure inside, and the yellow thread that will divide it (<a href="recipes/28-colony.json">recipe 28</a>)</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="research/media/shot-division.jpg" alt="Two round cells side by side"><br>The same cell a little later: the thread has pulled the walls together, and there are two cells</td>
+<td width="33%" valign="top"><img src="research/media/shot-colony-2d.jpg" alt="A cluster of about thirty round cells with outlines in different colours"><br>The colony that grew from this one cell. Related cells have similar colours</td>
+<td width="33%" valign="top"><img src="research/media/shot-selection.jpg" alt="Many blue cells and a few orange ones"><br>Natural selection between cells: those with strands that make wall (blue) have nearly replaced those with cheaters (orange) (<a href="recipes/29-round-cheaters.json">recipe 29</a>)</td>
+</tr>
+</table>
+
+### In three dimensions
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="research/media/shot-predators-3d.jpg" alt="Many red and some green strands in a box"><br>Predators and prey in 3D, after the predators have multiplied (<a href="recipes/21-eating-predators.json">recipe 21</a>, film 6)</td>
+<td width="33%" valign="top"><img src="research/media/shot-bubbles-3d.jpg" alt="Blue and yellow lumps and rounded pieces in a box"><br>Loose lipids gather by themselves and hide their yellow tails from the open (<a href="recipes/04-lipids-3d.json">recipe 04</a>)</td>
+<td width="33%" valign="top"><img src="research/media/shot-wall-3d.jpg" alt="Close-up of a cut ball: a yellow layer between two blue ones, and coloured strands inside"><br>The wall of a 3D cell, cut open: a double layer of lipids, with the genome inside (<a href="recipes/26-generations-3d.json">recipe 26</a>)</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="research/media/shot-ring-3d.jpg" alt="A blue ball with a red line on it, in a cloud of red dots"><br>A thread grows around the cell. When its ends meet, the ring contracts</td>
+<td width="33%" valign="top"><img src="research/media/shot-division-3d.jpg" alt="Two cut balls, one blue and one violet, with strands inside and a red ring"><br>After the division, cut open: two cells, each with its own genome</td>
+<td width="33%" valign="top"><img src="research/media/shot-family-3d.jpg" alt="Four balls in blue, turquoise and violet that touch each other"><br>Two divisions later: a family of four</td>
+</tr>
+</table>
 
 ## Quick start
 
@@ -288,11 +324,11 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe video runs/replicator-proofreadi
 | [1-replicator](films/1-replicator.json) | A strand of four atoms copies itself, until the camera has moved back far enough to show a whole space full of them |
 | [2-nobody-designed-it](films/2-nobody-designed-it.json) | Self-copying chains from a random search start by accident in a box of free atoms, and three families use them up |
 | [3-predators](films/3-predators.json) | Strands that need an atom of another strand to copy themselves, first one hunt and then the whole population. It starts with a single prey and a single predator |
-| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it. One cell becomes a colony |
+| [4-cell](films/4-cell.json) | The genome of a cell makes its wall, its pressure and the threads that divide it. One cell becomes a colony, in which related cells have similar colours |
 | [5-replicator-3d](films/5-replicator-3d.json), [6-predator-3d](films/6-predator-3d.json) | The same kinds of strands in three dimensions, until predators outnumber their prey |
 | [7-cell-3d](films/7-cell-3d.json) | Loose molecules form a two-layered membrane |
 | [8-dividing-cell-3d](films/8-dividing-cell-3d.json) | A bubble whose genome makes its wall and the ring that divides it, next to an empty bubble |
-| [9-generations-3d](films/9-generations-3d.json) | A cell in 3D takes in loose atoms for its wall and for the thread that divides it, and becomes a family. Then nine cells in a larger space. Every cell has its own colour |
+| [9-generations-3d](films/9-generations-3d.json) | A cell in 3D takes in loose atoms for its wall and for the thread that divides it, and becomes a family. Then nine cells in a larger space become a colony. Related cells have similar colours |
 | [10-selection](films/10-selection.json) | Six round cells with two kinds of strands. One kind is copied faster, the other one makes the wall of the cells, and wins |
 
 ```powershell
@@ -302,6 +338,8 @@ src/ChemLab.Cli/bin/Release/net10.0/chemlab.exe film films/1-replicator.json --o
 Drawing takes long, above all for large 3D spaces. With `--clean <folder>`, several calls can work on one film at the same time, each on one shot (`--shot 1`, `--shot 2` and so on), and a last call without `--shot` puts the shots together and draws the words. `--pieces 4` draws each shot at four places at the same time, and joins the pieces.
 
 For the final version, `--size 3840x2160 --fps 60` makes the same film larger and smoother. The simulation stays the same: the additional pictures show steps that lie between the usual ones and, where there are not enough steps, averages between them.
+
+Films 1, 3, 4, 7, 9 and 10 were joined to a video of ten minutes in this way. In 4K with 60 pictures per second, drawing it took about five hours on all 16 threads of the computer, and the finished file has 4 GB. Try a smaller size first: `--size 1280x720 --shot 1`.
 
 `chemlab join` puts finished videos of the same size one after the other, with music if there is any. Music that is too short starts again, and fades out at the end:
 

@@ -2,7 +2,7 @@
 
 29 December 2026. Based on a review of `legacy/`, a literature check, and about 40 runs of a throwaway prototype (`research/prototype`, about 500 lines of C#, no packages).
 
-**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Section 23 has natural selection between cells: strands that do nothing for their cell win inside it, and lose with it. Section 24 explains why the cells stopped dividing, and has colonies of cells in 2D and 3D. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
+**Update, same day:** step 1 of the roadmap is built, including most of the speed work. Section 11 has the results. Step 2, pictures and videos, followed (section 12), and then step 3, the tools for exploration (section 13). Sections 14 and 15 have experiments on evolution, which reach the goal of step 5. Section 16 is step 6: cells that divide, and a nucleus. Section 17 is step 7: replicators that a search found, and soups that start from free atoms. Section 18 is about calmer videos, and a bubble in 3D that its own contents tear open. Section 19 has the second version of the films, predators with a visible reason to hunt, and rounder cells. In section 20, a genome makes a cell grow and divide, predators start from a single one, and a bubble divides in 3D. In section 21, a genome does that in 3D too, and the films get larger spaces. In section 22, cells in 3D live on for several generations. Section 23 has natural selection between cells: strands that do nothing for their cell win inside it, and lose with it. Section 24 explains why the cells stopped dividing, and has colonies of cells in 2D and 3D. Section 25 is about the full video, and compares the results with earlier work: what is new, and what is not. Sections 4 and 6 were corrected with more seeds and measurements on an idle machine; corrections are marked.
 
 ## 1. Recommendations
 
@@ -210,10 +210,20 @@ chemlab bench                                                       speed test
 | **5. Evolution** — goal reached, see sections 14 and 15 | Inherited mutation, steady decay, food that must be caught, predators and prey that coexist, letters with different jobs. All of it works with rules alone. | Longer strands evolve and stay because of what they do |
 | **6. Cells** — done, see section 16 | Membrane material made by the genome, growth, division; then an inner compartment as a nucleus | A cell divides and both halves carry a genome |
 | **7. Emergence** — done, see section 17 | Random and guided search, unseeded soups, long runs | A replicator nobody designed |
+| **8. Films** — added later, done, see sections 18 to 20, 24 and 25 | Calm videos with captions, reactions and counters, several shots, music | One complete video |
+| **9. Cells in 3D** — added later, done, see sections 20 to 22 and 24 | A closed double layer with a genome that makes the wall and divides the cell | Cells live for several generations |
+| **10. Selection between cells** — added later, done in 2D, see sections 23 and 24 | Strands that are of use to their cell against strands that are not | Useful strands last only where they are of use |
 
-Cell division (6) and undesigned replicators (7) are open research; the literature shows both are possible in similar systems.
+Cell division (6) and undesigned replicators (7) were open questions when this plan was made; the literature showed that both are possible in similar systems.
 
-**Chemistries to try next (not tested yet):** alternating copolymers (`ABAB`), rings of a fixed size through stiffness, stars around a multi-bond centre, a two-molecule cycle in which each helps make the other, vesicles that produce their own lipids (Cabaret), and hydrogen-bond-like weak pairing between strands.
+**Still open:**
+
+- **Selection in 3D.** All strands in the 3D cells are of the same kind. It would take two kinds, as in recipe 27, and many more cells than the 18 of recipe 30.
+- **A wall that wears out in 3D**, so that cells cannot get larger than their genome allows. Without it, the colony does not keep growing (section 24).
+- **Genomes that get longer inside cells.** Outside of cells, letters with different jobs make longer strands worthwhile (section 15). In cells, strands with two or three B grew more slowly than those with one (section 23, single runs). Letters with different jobs have not been tried there.
+- **Cells that nobody designed.** The search of section 17 finds replicators, not cells.
+
+**Chemistries to try next (not tested yet):** alternating copolymers (`ABAB`), rings of a fixed size through stiffness, stars around a multi-bond centre, a two-molecule cycle in which each helps make the other, and hydrogen-bond-like weak pairing between strands. *(Vesicles that produce their own lipids were on this list too; sections 21 and 22 have them.)*
 
 ## 10. Limits, and how to repeat this
 
@@ -959,7 +969,7 @@ Section 21 ended with a cell that divides once. Its daughters did not live on: t
 
 ![Cells of two runs, from film 9: one cell with its genome divides into two and then four; in the other run, there are five cells at the end, and one of them is empty](media/generations-3d.png)
 
-The recipe has the same parts as recipe 25. It starts with one cell of 4,500 wall molecules and 32 strands `EBSF`, in a space of 90 x 66 x 66 with about 215,000 atoms.
+The recipe has the same parts as recipe 25. It starts with one cell of 4,500 wall molecules and 32 strands `EBSF`, in a space of 90 x 66 x 66 with about 233,000 atoms.
 
 ### What was in the way
 
@@ -1300,7 +1310,7 @@ The last row is recipe 30, and the end of film 9. From step 25,500 to 28,250 the
 - `pieces` draws a long shot at several places at the same time. A piece follows the pictures and the colours before its start for a while. Even so, some atoms in a tightly packed wall end up in another place than in the piece before. So the atoms of that piece move there during its last half second. Across a joint, they then move no further than usual (0.032 atom diameters on average in a 3D cell, instead of 0.18 without this). Without edges of the box, a loose molecule can also be drawn at another side in the next piece, which does not know where it came from. In the big 3D colony, one strand vanished at a joint and another one jumped. So the next piece now draws this half second as well, and the piece before fades into it.
 - A larger picture shows the same as a small one. Before, the lines around cells, the glow and the shadows between atoms had a size in pixels, so in 4K they were only half as wide.
 - `fill "M=family"` gives daughters a colour close to that of their mother, `divisions` lets both shine for a moment when a cell divides, and `no-edge` draws every cell in one piece, see below.
-- 383 automatic tests.
+- 384 automatic tests.
 
 ### Families, divisions, and cells at the edge
 
@@ -1329,3 +1339,43 @@ A smaller time step would be the wrong way to get more pictures. Heat is random 
 It is not necessary either. A film shows only a part of the steps that are calculated, and each picture is an average of the positions around its moment. At 60 pictures per second, 539 of the 613 seconds of the six films still have at least one step per picture. In the other 74 seconds, the slowest close-ups, two pictures sometimes lie within one step, down to 0.35 steps per picture. The average then moves on smoothly from one to the next.
 
 Five things in the drawing were counted in pictures instead of seconds, though: the pace of a film, how long and how brightly a new bond flashes, up to which pace bonds are stretched, how fast atoms and colours follow their averages, and how often atoms that overlap are pushed apart. All of them now depend on time. A test compares both rates: at a slow pace, an atom is less than 0.01 atom diameters from where it is at 30 pictures per second.
+
+## 25. The full video, and what is new
+
+### The video
+
+Films 1, 3, 4, 7, 9 and 10, joined with cross-fades and music: 9 minutes and 55 seconds in 3840 by 2160 with 60 pictures per second. All 35,730 pictures were drawn in one night, in 4.9 hours on all 16 threads. Runs, steps and cameras are those of the last draft in 1920 by 1080, so the larger version shows the same scenes at the same moments.
+
+![A colony of cells in 3D](media/shot-colony-3d.jpg)
+
+*The end of film 9: recipe 30, seen from close by. Colours show who descends from whom.*
+
+- **Every picture was read back and compared with the draft.** There are no faulty pictures, no jumps, and none that stand still, apart from the fade-in.
+- **Two small flaws are left**, both in the 3D colony: the dim speck of section 24, and loose strands that shrink to a thin line for less than half a second.
+- **The pictures without words are worth keeping.** With `clean`, every shot stays available without captions. A short upright version for phones was cut from them without drawing anything again. Mirrored along the diagonal, a wide picture becomes an upright one, and the light still comes from the upper left.
+
+### What is new, and what is not
+
+Before publishing, I looked for earlier work that shows the same. Some papers were not freely available, and the last column says what I could read.
+
+| Work | Space | Wall of the cell | Genome that is copied | Division | Read |
+|---|---|---|---|---|---|
+| Ono and Ikegami [1999](https://arxiv.org/abs/adap-org/9905002) | 2D, grid | closed film | no | yes, and daughters go on | paper |
+| Madina, Ono and Ikegami [2003](https://doi.org/10.1007/978-3-540-39432-7_7) | 3D, grid | not known | not known | not known | title only |
+| Madina and Ikegami [2004](https://doi.org/10.7551/mitpress/1429.003.0078) | 3D, free particles | "simple protocellular structures" | not known | not known | abstract |
+| Fellermann and others [2006](https://arxiv.org/abs/nlin/0612024) | 3D, free particles | none; a drop of oil with a skin of surfactants | yes, at the surface | yes, one cycle | part of the paper |
+| Hutton [2007](https://doi.org/10.1162/artl.2007.13.1.11) | 2D | ring of bonded atoms | yes, and it makes enzymes | yes | abstract and code |
+| Cabaret [2023](https://arxiv.org/abs/2311.10761) | 2D, free particles | closed | no | yes, several in a row | paper |
+| Here, recipes 24 and 28 | 2D, free particles | ring of bonded atoms | yes, and it makes the wall | yes, up to 39 cells from one | |
+| Here, recipes 26 and 30 | 3D, free particles | double layer of lipids | yes, and it makes the wall | yes, over several generations | |
+
+**Not new:**
+
+- Strands that copy themselves from local rules (Hutton 2002), and cells in 2D with a genome that divide (Hutton 2007).
+- Vesicles that grow, repair themselves and divide (Cabaret), and a complete life cycle of a simple protocell in 3D (Fellermann).
+- Selection between compartments that holds cheaters in check (Szathmáry and Demeter; Takeuchi and Hogeweg [2009](https://doi.org/10.1371/journal.pcbi.1000542)).
+- The lipid model (Cooke, Kremer and Deserno [2005](https://arxiv.org/abs/cond-mat/0502418)).
+
+**Not found elsewhere:** all of this together in 3D, that is, free particles, a wall that is a double layer of lipids, a genome that is copied inside and makes this wall, and a ring that divides the cell, over several generations. I may have missed something, and the two papers by Madina and Ikegami are the closest ones that I could not read.
+
+**What can be claimed.** No new structures were discovered. The parts of the cells and their rules were designed, step by step and with many failures (sections 16 to 24). What was not designed is what the parts do together: when a cell divides and where, who gets how many strands, which families last, and that cheaters win inside a cell and lose with it. The replicators of section 17 are the exception. A search found their rules, but what they do, copying a short strand, is known.

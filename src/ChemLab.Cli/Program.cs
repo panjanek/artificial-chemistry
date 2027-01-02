@@ -88,6 +88,8 @@ const string Help = """
                            EABF,E*F, or 2+ for all with two atoms or more (default: 2+); also free atoms
                            in one state, such as E20
       --faint <x> *        how visible the rest is (default: 0.13)
+      --loose <elements>   show only these free atoms in the background, e.g. H,T
+      --layer <x> *        3D: free atoms only in a slice of this thickness through the middle; 0: all (default)
       --focus <x> *        only things within this distance of the middle are clear; 0: all (default)
       --follow <what> *    also a molecule such as EABF or E*F (the first one), 'box', or a point: 12/8
       --zoom <x> *, --turn <degrees> *, --pitch <degrees> *
@@ -96,6 +98,8 @@ const string Help = """
       --colors <list>      e.g. A=#38bdf8,B=#a3e635
       --paint <list>       like --colors, for elements in highlighted molecules; M=own gives every
                            molecule a colour of its own
+      --bonded <list>      another colour for an element, but only in molecules, e.g. M=#5b8def
+      --vivid <x>          stronger colours for everything that is drawn clearly, e.g. 2 (default: 1, no change)
       --outline <list>     a line around each molecule that contains the element, e.g. G=#f43f5e,B=#a3e635;
                            M=own as for --paint. Atoms keep their own colours
       --stretch <x>        draw a bond that catches a free atom longer by up to x at first, and let it pull
@@ -106,6 +110,7 @@ const string Help = """
                            every cell gets a colour of its own, and those without molecules inside are grey.
                            In 3D, the walls of bubbles get these colours, and --cut opens each in its middle.
                            M=family (also for --outline): daughters get a colour close to that of their mother
+                           M=mix: the colours that --outline gives the molecules inside, each by its share
       --divisions <x>      with --fill: mother and daughter shine for a moment when a cell divides, e.g. 1
       --no-edge            with --fill: every cell is drawn once and in one piece, also where it has grown
                            beyond the edge of the box. Otherwise, the rest of it is at the opposite side
@@ -115,12 +120,14 @@ const string Help = """
       --count <list>       numbers and a curve: molecules that contain an element, or closed cells with
                            molecules inside, e.g. G=predators,B=prey or cells=cells;
                            "40-68 G=predators" from second 40 to 68
+      --counter <list>     the same numbers without a panel and without a curve
       --glow <x> *         light around highlighted molecules (default: 0.5)
       --title <text>, --subtitle <text>
       --text "2-7 <text>"  a caption from second 2 to 7, or "@1200+5 <text>": for 5 seconds from step 1200;
                            can be repeated; [#a3e635]words[/] are coloured
       --no-box             3D: no lines along the edges of the box
       --fixed-box          3D: with --follow, the edge of the box stays where it is and only the camera moves
+      --snapshots          show only moments of which there is a snapshot, so that nothing is calculated again
       --fade <s>           from and to black (default: 0)
       --fps <n>            pictures per second (default: 30)
       --quality <n>        lower is better and larger (default: 20)
